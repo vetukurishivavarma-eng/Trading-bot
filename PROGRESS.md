@@ -1,12 +1,27 @@
-# Progress
-- [x] Core, simulator, synthetic replay, rules baseline, benchmarks
-- [x] Live SEBI/RBI monitor, demo day, dashboard, exports, kill switch
-- [x] Tests, benchmark, clean-install check
-- [ ] Hosted AI run (blocked: needs a Groq free key)
-- [ ] Real historical prices (blocked: needs a source you may use)
-- [ ] 30-day forward test (blocked: needs the item above)
-- [x] Source on GitHub: vetukurishivavarma-eng/Trading-bot
-- [ ] Deploy to Render Free (blocked: needs approval)
+# Progress (saved 2026-12-26)
 
+## Done
+- [x] Core, simulator, synthetic replay, rules baseline, benchmarks
+- [x] Live SEBI/RBI news monitor, demo day, dashboard, exports, kill switch
+- [x] 44 tests passing, latency benchmark, clean-install check, browser check (desktop and phone width)
+- [x] Source on GitHub: vetukurishivavarma-eng/Trading-bot (public, so never commit keys or licensed price data)
+
+## Waiting on the owner
+- [ ] Hosted AI run: needs a free Groq key in `GROQ_API_KEY` (no card). Then `python -m lab.replay --ai`
+- [ ] Real historical prices: needs minute bars the owner may legally use. Then `python -m lab.replay --news n.jsonl --bars b.csv`
+- [ ] 30-day forward test: needs the item above first (it writes `config/frozen.json`), then the monitor running on the laptop
+- [ ] Deploy to Render Free: needs approval; demo only, it sleeps and loses files
+
+## Findings (synthetic data, 12 test days; software checks only)
+- Planted effect: rules +1.25%, random entry +0.47%, buy and hold -0.61%
+- No effect: rules -0.39%, random entry -0.52%, buy and hold -1.98%
+- The market gate never changed a trade, so it is unproven
+- Laptop rules path: p50 0.46 ms, p99 2.0 ms; server about 60 MB. Not measured on a free host
+- SEBI/RBI items rarely name large companies: expect few live signals
+
+## Rules to keep
+Zero spend, virtual INR only, no broker credentials or live orders, no local LLM, ask before anything needing an account, key or deploy.
+
+## Resume
+`python -m pytest -q`, then `python -m uvicorn lab.server:app --port 8765`
 Map: core (types, intake, rules), sim (ledger, risk), replay (tuning, reports), pipeline (live path), feeds, ai, server, static/.
-Finding: the market gate never changed a trade in the synthetic replay, so it is unproven.
