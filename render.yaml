@@ -1,0 +1,15 @@
+# Free web service only. No database, disk, cron job or worker, so nothing here is billable.
+services:
+  - type: web
+    name: news-paper-lab
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn lab.server:app --host 0.0.0.0 --port $PORT --log-level warning
+    healthCheckPath: /healthz
+    envVars:
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: GROQ_API_KEY
+        sync: false

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>News Paper Lab: simulated trading</title>
+<style>
+:root{color-scheme:light;--page:#eef1ef;--surface:#fff;--ink:#191919;--ink2:#5c6460;--line:#d9dfdb;--accent:#0f5c46;
+--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--good:#0b7a2a;--bad:#b3261e;--warn:#8a5a00;--tape:#ffd84d;--tapeink:#191919}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#101312;--surface:#191919;--ink:#efefef;--ink2:#a3aaa6;--line:#30363300;
+--line:#303633;--accent:#6fd0ae;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--good:#4cc46a;--bad:#ff8a80;--warn:#f0b84a}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+.tape{position:sticky;top:0;z-index:5;background:var(--tape);color:var(--tapeink);padding:7px 20px;font-weight:700;display:flex;gap:4px 16px;flex-wrap:wrap;justify-content:space-between}
+.tape span:last-child{font-weight:500}
+main,header{max-width:1240px;margin:auto;padding:0 20px}
+header{padding-top:22px;display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;justify-content:space-between}
+h1{font:600 26px/1.15 Georgia,serif;margin:0}h2{font:600 18px/1.2 Georgia,serif;margin:0 0 10px}
+p{margin:0;max-width:72ch}.dim{color:var(--ink2)}small,.small{font-size:13px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:18px 0}
+label{font-size:13px;color:var(--ink2);display:grid;gap:3px}
+select,button,input{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 11px;min-height:40px}
+button{cursor:pointer}button:hover{border-color:var(--accent)}button:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.stop{border-color:var(--bad);color:var(--bad);font-weight:600}.push{margin-left:auto}
+.kpis{display:grid;grid-template-columns:1.5fr repeat(5,1fr);background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.kpis>div{padding:14px 16px;border-left:1px solid var(--line);min-width:0}.kpis>div:first-child{border:0}
+.kpis b{display:block;font-size:19px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.kpis>div:first-child b{font-size:27px;line-height:1.1}
+.grid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:16px;margin:16px 0}
+section{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;min-width:0}
+.up{color:var(--good)}.down{color:var(--bad)}.warn{color:var(--warn)}
+.scroll{overflow:auto;max-height:430px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}th{position:sticky;top:0;background:var(--surface);text-align:left;font-weight:600;color:var(--ink2)}
+th,td{padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.sel td{font-weight:600}.key{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:7px;vertical-align:middle}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;margin-bottom:6px}
+#chart{position:relative}#chart svg{display:block;width:100%;height:270px;touch-action:pan-y}
+#tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 10px;font-size:13px;box-shadow:0 3px 12px #0003;white-space:nowrap}
+ol{list-style:none;margin:0;padding:0}ol li{padding:10px 0;border-bottom:1px solid var(--line)}
+li p{overflow-wrap:anywhere}li .head{font-weight:600}
+dl{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0;font-size:13.5px}dt{color:var(--ink2)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
+#msg:empty{display:none}#msg{background:var(--surface);border-left:4px solid var(--warn);padding:10px 14px;margin-bottom:14px}
+a{color:var(--accent)}footer{padding:10px 0 40px}h3{font-size:14px;margin:16px 0 6px}
+@media (max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:1fr 1fr}.kpis>div{border-left:0;border-top:1px solid var(--line)}.kpis>div:first-child{grid-column:1/-1}.push{margin-left:0}}
+</style>
+</head>
+<body>
+<div class="tape"><span>PAPER TRADING. Virtual rupees only.</span><span id="feedlabel">Loading data source</span></div>
+<header><div><h1>News Paper Lab</h1><p class="dim">Does reading public news improve simulated trades in Indian equities? Research only, not advice.</p></div>
+<div class="small dim" id="uptime"></div></header>
+<main>
+<div class="bar">
+<label>Session<select id="source"></select></label>
+<label>Strategy<select id="strategy"></select></label>
+<label>Export<select id="export"><option value="">Choose a file</option><option>trades.csv</option><option>trades.json</option><option>decisions.csv</option><option>decisions.json</option><option>curve.csv</option><option>curve.json</option></select></label>
+<label id="tokenbox" hidden>Admin token<input id="token" type="password" autocomplete="off"></label>
+<button id="demo" class="push">Play synthetic day</button><button id="replay">Run replay</button><button id="kill" class="stop">Kill switch</button>
+</div>
+<div id="msg" role="status"></div>
+<div class="kpis" id="kpis"></div>
+<div class="grid"><section><h2 id="charttitle">Equity</h2><div class="legend" id="legend"></div><div id="chart"></div><details class="small"><summary>Daily values as a table</summary><div class="scroll" id="curvetable"></div></details></section>
+<section><h2>News and decisions</h2><label>Show<select id="filter"><option value="acted">Orders only</option><option value="all">Everything</option><option value="abstain">Abstained or blocked</option><option value="dropped">Duplicate or stale</option></select></label><div class="scroll"><ol id="news"></ol></div></section></div>
+<section id="compare"><h2>Strategy comparison, out-of-sample</h2><div class="scroll" id="board"></div><p class="small dim" id="boardnote"></p></section>
+<div class="grid"><section><h2>Trades</h2><div class="scroll" id="trades"></div></section>
+<section><h2>Latency and health</h2><div id="health"></div></section></div>
+<footer class="small dim">Fills use only quotes generated after the simulated order arrives, and include spread, slippage, missed fills and Indian intraday charges. Nothing here can place a real order.</footer>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
