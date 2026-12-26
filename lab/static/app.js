@@ -42,8 +42,10 @@ function runs() {
   return results?.worlds[s]?.runs || {};
 }
 function draw() {
-  options($("source"), [...Object.keys(results?.worlds || {}).map(k => [k, WORLDS[k] || k]),
-    ...(state?.demo ? [["demo", real() ? `Real session ${state.demo.feed.slice(11)}, live pipeline` : "Synthetic day, live pipeline"]] : []), ["monitor", "Live news monitor"]]);
+  const worlds = Object.keys(results?.worlds || {}).map(k => [k, WORLDS[k] || k]);
+  const demo = state?.demo ? [["demo", real() ? `Real session ${state.demo.feed.slice(11)}, live pipeline` : "Synthetic day, live pipeline"]] : [];
+  // The first option is the default view: a real session beats synthetic data.
+  options($("source"), [...(real() ? [...demo, ...worlds] : [...worlds, ...demo]), ["monitor", "Live news monitor"]]);
   const all = runs();
   options($("strategy"), Object.keys(all).map(k => [k, nm(k)]));
   const src = $("source").value, strat = $("strategy").value, run = all[strat];
