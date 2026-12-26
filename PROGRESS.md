@@ -1,6 +1,7 @@
 # Progress (saved 2026-12-26)
 
-## Running now
+## Paused
+- **The weekday run was disabled on GitHub on 26 Dec 2026, before its first day, because its feeds are not allowed. Do not enable it without the owner's approval.** What follows describes how it was set up.
 - Weekday paper trading on GitHub Actions, 28 Dec 2026 to 8 Feb 2027: `.github/workflows/paper-trading.yml` + `lab/cloud.py`.
   Starts 07:47 IST (early, GitHub is often late), trades 09:15 to 15:00, hands the ledger over about 12:15, publishes by about 16:00.
   Fresh virtual INR 2,000 a day each for Groq and the fixed rules, one position at a time.
@@ -16,7 +17,7 @@
 - `research/INPUTS.md`: file formats. `research/paper.py`: crash-safe paper accounts. `research/candles.py`: registered study. `research/verify_live.py`: check the live run.
 - Blocker: no permitted price data. NSE's website terms ban simulated trading outright; any other licence must allow it by name.
 - Any change to the files listed in `research/inputs.py` CODE needs `python research/candles.py --register "why"`, possible only until the first real result.
-- Owner to decide: pause, keep or cancel the live run (AUDIT.md, plan A, B or C).
+- Next: owner reviews the drafts in `research/DATA_ACCESS.md` and decides on an Upstox account (the only source found that allows paper trading).
 
 ## Rules for the 30-day test
 - Trading rules are frozen until 8 Feb. Fix crashes only; do not tune on daily results.

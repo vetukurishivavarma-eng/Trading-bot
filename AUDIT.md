@@ -5,7 +5,7 @@ First audit 26 Dec 2026 at `bddaecd`; hardening the same day on `research/candle
 
 ## Decision
 
-- **Further paper research: GO for the platform, on permitted files only.** It is NO-GO on Google News and Yahoo.
+- **Further paper research: GO for the platform, on permitted files only.** It is NO-GO on Google News and Yahoo. No authorised file exists yet, so research is waiting.
 - **Real money: NO-GO.** There is no evidence of an edge. Passing tests does not change that.
 
 ## Scores
@@ -26,8 +26,8 @@ Line numbers are from the research branch.
 
 | ID | Severity | Finding | Status |
 |---|---|---|---|
-| C1 | Critical | Google News and Yahoo forbid this use | **OPEN on `main`**, owner's decision. Branch: refuses to start without recorded permission, `lab/feeds.py:31`, `lab/cloud.py:72` |
-| C2 | Critical | No permitted source of Indian prices or index data | **BLOCKED**, see below |
+| C1 | Critical | Google News and Yahoo forbid this use | **Stopped**: live run paused 26 Dec. The code on `main` is unchanged. Branch: refuses to start without recorded permission, `lab/feeds.py:31`, `lab/cloud.py:72` |
+| C2 | Critical | No permitted source of Indian prices or index data | **BLOCKED** until the owner decides on Upstox or a permission arrives, see below |
 | H1-H3 | High | Lost signals, lost AI errors, invisible failed days | Fixed on `main` in `8003c56`. A run GitHub never starts is now found by `research/verify_live.py` |
 | H4 | High | Freeze was a promise | Fixed on the branch: every result and ledger names registration, code hash and commit; forward runs refuse changed or uncommitted code, `research/candles.py:567`. Live run: checked from outside |
 | H5 | High | Benchmarks not real | Fixed on the branch: matched random entries `research/candles.py:352`; buy and hold in whole shares with the same engine and costs `:375`. Live run: still has none, because its prices may not be stored |
@@ -46,36 +46,25 @@ Line numbers are from the research branch.
 
 M1, M2 and M7 change trading decisions, so they are **not** on `main`.
 
-## C1 and C2: what the sources allow (read 26 Dec 2026)
+## C1 and C2: data
 
-| Source | Finding | Basis |
+Every source, its terms, the drafts to send and the proposed evaluation are in [research/DATA_ACCESS.md](research/DATA_ACCESS.md).
+In short: Upstox allows private storage, backtesting and paper trading, but needs the owner's account. NSE and the rest are blocked. No news source is cleared for live use.
+
+## Scheduled live run: paused
+
+The owner approved the pause on 26 Dec 2026. "Paper trading" was disabled on GitHub at 17:40 IST, before its first scheduled run; GitHub reports `disabled_manually`.
+Code, branches, settings and results are unchanged. No scheduled trading day ever ran. While it is paused, `verify_live.py` reports every weekday as "no scheduled run started".
+It must not be enabled again without the owner's approval.
+
+## Readiness
+
+| | State | GO when |
 |---|---|---|
-| Google News feed | "solely for ... a personal feed reader"; "Any other use of the feed is expressly prohibited" | Read in the feed itself |
-| [Yahoo](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html) | No automated collection without permission | Read |
-| [NSE website terms](https://www.nseindia.in/static/nse-terms-of-use) | No "systematic or automated data collection"; content not to be used "for any gaming, virtual trading or simulation activities under any circumstances whatsoever" | Read |
-| [SEBI circular, 24 May 2024](https://www.sebi.gov.in/legal/circulars/may-2024/norms-for-sharing-of-real-time-price-data-to-third-parties_83572.html) | Limits passing real-time prices to third parties; aimed at virtual trading platforms | Only title and number loaded; extract only |
-| BSE | Refuses automated visits | Unread |
-| Broker data (Upstox, Zerodha) | Needs a login, out of scope. Extracts say Zerodha also bars mock trading use | Partly read |
-| [FRED](https://fred.stlouisfed.org/legal/) | Storing not allowed; S&P and Dow may not be reproduced | Read |
-| [RBI](https://www.rbi.org.in/Scripts/Disclaimer.aspx) | Accurate reproduction with credit allowed, caching not | Read. Shown on the dashboard, not used as evidence |
-| SEBI press releases | Reuse terms not found | Unclear |
-| [GDELT](https://www.gdeltproject.org/about.html#termsofuse) | "unlimited and unrestricted use", with credit | Read. **Possible news source**; does not solve prices |
-
-This is a reading of public terms, not legal advice. NSE's ban covers what is on its website and app. **Prices bought or exported elsewhere may carry the same ban**, so check that licence for simulated trading.
-
-**To unblock C2**, one of these is needed, in writing:
-1. NSE permission covering collection, storage and simulated trading by an individual. NSE publishes a
-   [data sharing policy for research](https://nsearchives.nseindia.com/web/sites/default/files/inline-files/NSE_Data_Sharing%26Usage_Policy.pdf); it did not load, so eligibility is unknown.
-2. A licensed vendor's file whose licence names simulated trading.
-
-Unavailable today: one-minute OHLCV, bid and ask, GIFT Nifty, India VIX, Nifty close, US index closes. Breadth and the opening range follow from the price file.
-
-## Plan for the scheduled live run (needs separate approval; nothing was changed)
-
-- **A, recommended: pause it before Monday 28 Dec.** GitHub > Actions > Paper trading > "..." > Disable workflow. No code changes, the freeze stays intact, and one click resumes it.
-  Ask NSE, Yahoo or a vendor for permission. If it comes, start a fresh window on the hardened branch.
-- **B: let it run** as decided earlier today, accepting the breach of terms. It would most likely end INCONCLUSIVE anyway (H6).
-- **C: cancel it** and wait for permitted data.
+| Engineering | **Ready** for authorised files; never used on real ones | Tests pass and one dry week reconciles every day |
+| Data | **Not ready** | Written permission for retrieval, storage, research and simulated trading; a private machine that records live; coverage of at least 95% |
+| Trading performance | **None demonstrated** | All pass rules hold on 250 future days |
+| Real money | **NO-GO** | Not considered before the row above passes and is repeated on new data. Then a separate decision |
 
 ## What the platform now does
 
@@ -114,7 +103,8 @@ The tests were tested too: eleven deliberate errors in copies of the new code. T
 
 - [x] Known defects fixed with regression tests; automatic tests on every push to `research/**`
 - [x] Results carry registration, code and commit; ledger survives crashes and reconciles
-- [ ] Owner decides on the live run (A, B or C)
+- [x] Owner decided: live run paused
+- [ ] Owner reviews and sends draft A, and decides on an Upstox account
 - [ ] Written permission for prices, recorded in `manifest.json`
 - [ ] One dry week on permitted live recordings, reconciled every day
 - [ ] After 8 Feb: review and merge. Not before: merging changes the frozen code and stops the live run

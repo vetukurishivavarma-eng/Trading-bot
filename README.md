@@ -23,8 +23,8 @@ Settings are environment variables, listed in `.env.example` (for example `$env:
 | News in replay | Synthetic, fictional companies |
 | Prices in replay | Synthetic random walk |
 | SEBI and RBI press releases | **Live** official RSS, polled (SEBI asks for 60 min, RBI every 5 min). SEBI gives a date with no time, so its delay cannot be measured |
-| Live prices | **Off on this branch.** The weekday test on `main` uses Yahoo's one-minute closing prices, which Yahoo's terms do not allow: see [AUDIT.md](AUDIT.md) |
-| Company news | **Off on this branch.** The weekday test on `main` uses Google News searches, which the feed's notice does not allow |
+| Live prices | **Off on this branch.** The weekday test on `main` (paused 26 Dec 2026) uses Yahoo's one-minute closing prices, which Yahoo's terms do not allow: see [AUDIT.md](AUDIT.md) |
+| Company news | **Off on this branch.** The weekday test on `main` (paused 26 Dec 2026) uses Google News searches, which the feed's notice does not allow |
 | Hosted AI | One real Groq call confirmed in the 26 Dec smoke test. No full trading day has run yet |
 
 The synthetic replay has two worlds. *Planted*: headlines move prices by design (does the software detect an effect that
@@ -41,7 +41,7 @@ headlines were written by the same author, so neither result predicts real perfo
   becomes visible only at start + interval + 1 s. Without bid/ask a 6 bps spread is **modeled**, and size is guessed at 5% of volume.
 - At least 10 trading days. The run tunes, then writes `config/frozen.json`.
 
-**Forward test:** runs on GitHub Actions on weekdays from 28 Dec 2026 to 8 Feb 2027 (`.github/workflows/paper-trading.yml`, `lab/cloud.py`).
+**Forward test:** **paused before its first day** because its feeds are not allowed. It was set up for GitHub Actions, weekdays from 28 Dec 2026 to 8 Feb 2027 (`.github/workflows/paper-trading.yml`, `lab/cloud.py`).
 Results go to the `results` branch. Its rules are frozen. It is too short to prove a small edge.
 
 ## Results so far
