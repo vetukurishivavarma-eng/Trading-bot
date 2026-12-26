@@ -28,6 +28,7 @@ class Pipeline:
         self.intake = Intake(params.stale_after)
         self.q = asyncio.Queue(maxsize)
         self.counts, self.log = Counter(), deque(maxlen=500)
+        self.signals = []  # every row with a direction: the log above forgets old rows on a busy day
         self.unflushed = deque(maxlen=5000)  # drained by a background task, never on the decision path
         self.lat = {k: deque(maxlen=5000) for k in ("queue", "parse", "decide", "order", "total")}
         self.source_lat = deque(maxlen=5000)
@@ -100,6 +101,8 @@ class Pipeline:
 
     def _record(self, r):
         self.log.append(r)
+        if r.get("direction"):
+            self.signals.append(r)
         self.unflushed.append(r | {"pipeline": self.name})
 
     def kill(self, ts):

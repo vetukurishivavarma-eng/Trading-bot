@@ -6,6 +6,8 @@
   Fresh virtual INR 2,000 a day each for Groq and the fixed rules, one position at a time.
 - Results: `results` branch (`README.md` table, `days.json`, `days/<date>.json`) and "Daily results" on the dashboard.
 - Dashboard: https://news-paper-lab.onrender.com (Render Free, redeploys on every push to main, sleeps when idle, does no trading).
+- 26 Dec, before the first run, record-keeping only (trades unchanged): signals and AI statistics now cover the whole day, and weekdays
+  without prices are listed in `missed.json` and the results table. A run GitHub never starts still leaves no trace.
 - Smoke test passed on GitHub 26 Dec (both parts, real Groq call, results saved). No full trading day has run yet.
 - The laptop task "News Paper Lab - weekday paper trading" is disabled; `run_live.cmd` still works by hand.
 
@@ -13,7 +15,7 @@
 - `AUDIT.md`: scores, findings and GO/NO-GO. Real money: NO-GO.
 - `research/candles.py`, `research/context.py`: candle, news and market-context tests on supplied files. Rules fixed in `research/prereg.json`.
 - Only made-up prices so far. Blocker: no free data source whose terms allow this use.
-- Owner to decide: keep using Google News and Yahoo or not (C1); allow a record-only fix for H1-H3 or not.
+- Owner decided on 26 Dec: the run goes ahead on the current feeds (C1 stays open), and H1-H3 were fixed on main, record only.
 
 ## Rules for the 30-day test
 - Trading rules are frozen until 8 Feb. Fix crashes only; do not tune on daily results.
@@ -43,6 +45,6 @@ Zero spend, virtual INR only, no broker credentials or live orders, no local LLM
 The repo is public: never commit keys or price data. Groq key lives in the `GROQ_API_KEY` repo secret and local `.env` only.
 
 ## Resume
-`python -m pytest -q` (107 pass, 6 expected failures on the research branch; 63 on main), then read the `results` branch.
+`python -m pytest -q` (108 pass, 3 expected failures on the research branch; 64 on main), then read the `results` branch.
 Map: core (types, intake, rules), sim (ledger, risk), replay (tuning, reports), pipeline (live path), feeds (news, Yahoo prices), ai, server,
 cloud (GitHub runs), static/, research/.

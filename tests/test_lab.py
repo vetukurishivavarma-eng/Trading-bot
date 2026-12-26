@@ -578,13 +578,17 @@ def test_cloud_run_carries_the_ledger_and_publishes(monkeypatch, tmp_path):
             e.on_quote(Quote("INFY", T0 + 60 * i, T0 + 60 * i + 1, 1000.0, 1000.6, 1000, 1000, 0, "live"))
     lab.feeds[0].known, lab.feeds[0].first = {"a"}, False
     lab.ai.today = 7
-    m.log.append(replay.row(news("Infosys wins order"), replace(buy_, ts=T0 + 60), "entry ordered"))
+    m._record(replay.row(news("Infosys wins order"), replace(buy_, ts=T0 + 60), "entry ordered"))
+    for i in range(600):                                       # a busy day must not push the signal out of the record
+        m._record(replay.row(news("old story", i=f"s{i}"), None, "stale"))
+    lab.ai.stats["timeouts"] = 40
     cloud.save(lab)
     assert b"SECRET-KEY" not in cloud.STATE.read_bytes()
     lab2 = server.Lab()
     cloud.restore(lab2, cloud.load())
     m2 = lab2.monitor
     assert m2.rules.positions["INFY"].qty == m.rules.positions["INFY"].qty == 1 and m2.rules.equity() == m.rules.equity()
+    assert lab2.ai.stats["timeouts"] == 40 and len(m2.signals) == 1
     assert m2.ai_engine.positions and lab2.ai.today == 7 and lab2.feeds[0].known == {"a"} and not lab2.feeds[0].first
     out = tmp_path / "out"
     cloud.publish(out)
@@ -594,3 +598,29 @@ def test_cloud_run_carries_the_ledger_and_publishes(monkeypatch, tmp_path):
     assert d["rules"]["start"] == 2000 and d["signals"][0]["id"] == "n1" and d["signals"][0]["source"]
     assert md.count("2025-") == 1 and "Total, 1 days" in md and "1 still open" in md
     assert json.loads(next((out / "days").glob("*.json")).read_text("utf-8"))["signals"][0]["symbol"] == "INFY"
+
+
+def test_cloud_records_weekdays_without_prices(monkeypatch, tmp_path):
+    from lab import cloud, server
+    monkeypatch.setattr(server, "LIVE", True)
+    monkeypatch.setattr(cloud, "STATE", tmp_path / "ledger.pkl")
+    now = [T0]
+    monkeypatch.setattr(cloud.time, "time", lambda: now[0])
+    out = tmp_path / "out"
+    cloud.publish(out)                                         # the job died before saving anything
+    assert json.loads((out / "missed.json").read_text()) == {"2025-01-06": "the run left no ledger"}
+    now[0] += 86400
+    lab = server.Lab()
+    lab.prices.error = "HTTP 429"
+    cloud.save(lab)
+    cloud.publish(out)
+    md = (out / "README.md").read_text("utf-8")
+    assert "2025-01-07: HTTP 429" in md and "Total, 0 days" in md and not list((out / "days").glob("*.json"))
+    lab.monitor.rules.on_quote(Quote("INFY", now[0], now[0] + 1, 1000.0, 1000.6, 1000, 1000, 0, "live"))
+    cloud.save(lab)
+    cloud.publish(out)                                         # a later good run of the same day replaces the note
+    assert list(json.loads((out / "missed.json").read_text())) == ["2025-01-06"] and (out / "days" / "2025-01-07.json").exists()
+    now[0] = T0 + 5 * 86400                                    # Saturday
+    cloud.STATE.unlink()
+    cloud.publish(out)
+    assert len(json.loads((out / "missed.json").read_text())) == 1

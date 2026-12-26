@@ -1,14 +1,17 @@
 # Independent audit, 26 December 2026
 
-Audited: `main` at `bddaecd` and the `results` branch. Virtual rupees only. Nothing on `main`, in the workflow or in the running
-experiment was changed. New work is on the branch `research/candles`.
+Audited: `main` at `bddaecd` and the `results` branch. Virtual rupees only. New work is on the branch
+`research/candles`. Line numbers refer to `bddaecd`.
+
+**Update, same day:** with the owner's approval, H1-H3 were fixed on `main` (`8003c56`) before the first run. Only record-keeping changed: replaying the 24 Dec
+session gives an identical ledger before and after. The scores below are from before the fix. The owner chose to let the 28 Dec run go ahead on the current feeds, so C1 stays open.
 
 ## Decision
 
 - **Real money: NO-GO.** No strategy here has shown an edge, and no full forward trading day exists yet.
 - **Paper research: GO for the software, NO-GO for collecting more data from Google News and Yahoo** until their permission is settled (C1).
   Candles and market context can be tested as soon as permitted data files exist. Today none do.
-- **The 28 Dec-8 Feb run:** left alone. Whether to let it use those two feeds is the owner's decision, best made before Monday.
+- **The 28 Dec-8 Feb run:** goes ahead by the owner's decision, with C1 still open.
 
 ## Scores
 
@@ -62,7 +65,7 @@ The full log is never written on GitHub. Fix: keep rows with a direction in thei
 a job GitHub never started and a real holiday look the same, so bad days can drop out of the total. Partial days carry no start time or coverage.
 
 **H4. The freeze is not enforced.** Each run checks out whatever is on `main`, the branch is unprotected, and the daily file does not store the code version.
-Check by hand: `git diff --stat bddaecd origin/main -- lab .github requirements.txt` must print nothing.
+Check by hand: `git diff --stat 8003c56 origin/main -- lab .github requirements.txt` must print nothing.
 
 **H5. The promised benchmarks are not recorded.** The plan compares with "the 25 stocks' own move", but no daily file stores it, and there is no random-entry comparison.
 
@@ -88,8 +91,8 @@ after costs would be found 80% of the time. Expect "inconclusive". A good total 
 - Groq's limit is per organisation, and 14 calls were left after the smoke test on 26 Dec. Other use of the account reduces what the bot gets.
 - Workflow actions are pinned to a tag, not to an exact version. The publish step does not retry a failed push.
 
-Reproduce H1, H2, H3, M1, M2 and M3: `python -m pytest -q tests/test_known_defects.py` gives `6 xfailed`. Each test states the correct behaviour and will complain once the defect is fixed.
-Fixing H1-H3 would touch only the record, not the trades, but it still changes the frozen code, so it needs the owner's approval.
+Reproduce M1, M2 and M3: `python -m pytest -q tests/test_known_defects.py` gives `3 xfailed` (6 before H1-H3 were fixed). Each test states the correct behaviour and will complain once the defect is fixed.
+M1-M3 stay as they are until 8 Feb, because fixing M1 or M2 would change trades. One gap in H3 remains: a run that GitHub never starts leaves no trace.
 
 ## The new research module
 
@@ -131,9 +134,9 @@ So the module takes files you are entitled to use. Formats are at the top of `ca
 ## Commands and results
 
 ```
-python -m pytest -q tests/test_lab.py             63 passed
+python -m pytest -q tests/test_lab.py             64 passed (63 before the fix)
 python -m pytest -q tests/test_research.py        44 passed
-python -m pytest -q tests/test_known_defects.py   6 xfailed (the defects above)
+python -m pytest -q tests/test_known_defects.py   3 xfailed (6 before the fix)
 python research/trend.py                          same numbers as PROGRESS.md
 python research/drift.py                          same numbers as PROGRESS.md
 python research/candles.py --synthetic            reports/candles_synthetic.md, about 3 minutes
@@ -144,4 +147,4 @@ Seven deliberate errors were put into copies of the new code (such as using late
 ## Before real money could even be discussed
 
 All of these, none of which is met: permitted data with real bid and ask; one registered strategy that passes on at least 250 future days; the same result again on new data;
-drawdown within the limit set in advance; H1-H5 fixed; alerts and a tested stop procedure; and proper advice on regulation and tax.
+drawdown within the limit set in advance; H4 and H5 fixed; alerts and a tested stop procedure; and proper advice on regulation and tax.

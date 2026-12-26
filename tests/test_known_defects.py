@@ -1,14 +1,13 @@
 """Defects found by the 26 Dec 2026 audit in the frozen live code. Each test states the CORRECT behaviour and is expected to fail.
 
-The code is not changed while the 28 Dec-8 Feb experiment runs. strict=True: when a defect is fixed its test must be moved out of here.
+H1-H3 were fixed on main before the first run; these would change trading, so they wait for the 28 Dec-8 Feb experiment. strict=True: when a defect is fixed its test must be moved out of here.
 """
 import json
 
 import pytest
 
-from lab import cloud, feeds, replay, server
-from lab.core import Decision, Intake, News
-from lab.replay import row
+from lab import feeds, replay
+from lab.core import Intake, News
 
 T0 = 20094 * 86400 - 19800 + 36000
 defect = lambda why: pytest.mark.xfail(strict=True, raises=AssertionError, reason=why)  # noqa: E731
@@ -16,40 +15,6 @@ defect = lambda why: pytest.mark.xfail(strict=True, raises=AssertionError, reaso
 
 def news(head, i, t=T0):
     return News(i, "g", head, t - 60, t)
-
-
-@pytest.fixture
-def lab(monkeypatch, tmp_path):
-    monkeypatch.setattr(server, "LIVE", True)
-    monkeypatch.setenv("FEEDS", "off")
-    monkeypatch.setattr(cloud, "STATE", tmp_path / "ledger.pkl")
-    return server.Lab()
-
-
-@defect("H1: the log keeps 500 rows, so signals from earlier in the day drop out of the published result")
-def test_morning_signals_survive_a_busy_day(lab):
-    d = Decision("first", "rules", T0, "INFY", 1, .9, "order_win")
-    lab.monitor._record(row(news("Infosys wins order", "first"), d, "entry ordered"))
-    for i in range(500):
-        lab.monitor._record(row(news("old story", str(i)), None, "stale"))
-    cloud.save(lab)
-    assert [s["id"] for s in cloud.result(cloud.load())["signals"]] == ["first"]
-
-
-@defect("H2: AI call statistics restart at the 12:15 handover, so morning failures are not reported")
-def test_ai_statistics_survive_the_handover(lab):
-    lab.ai.stats["timeouts"] = 40
-    cloud.save(lab)
-    again = server.Lab()
-    cloud.restore(again, cloud.load())
-    assert again.ai.stats["timeouts"] == 40
-
-
-@defect("H3: a day without prices leaves no record, so a failed day looks like a holiday")
-def test_a_day_without_prices_is_recorded(lab, tmp_path):
-    cloud.save(lab)
-    cloud.publish(tmp_path / "out")
-    assert (tmp_path / "out").exists()
 
 
 @defect("M1: the publisher name in Google headlines defeats the duplicate check")
