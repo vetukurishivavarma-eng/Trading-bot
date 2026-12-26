@@ -1,0 +1,47 @@
+{
+ "day": "2026-12-26",
+ "rules": {
+  "start": 2000.0,
+  "end": 2000.0,
+  "net": 0.0,
+  "fees": 0.0,
+  "max_drawdown": 0.0,
+  "trades": [],
+  "still_open": [],
+  "outcomes": {}
+ },
+ "ai": {
+  "start": 2000.0,
+  "end": 2000.0,
+  "net": 0.0,
+  "fees": 0.0,
+  "max_drawdown": 0.0,
+  "trades": [],
+  "still_open": [],
+  "outcomes": {}
+ },
+ "news": {
+  "news": 248,
+  "stale": 224,
+  "backlog": 3,
+  "duplicate": 21
+ },
+ "health": {
+  "price_delay_s": null,
+  "price_error": null,
+  "ai": {
+   "calls": 1,
+   "ok": 1,
+   "tokens": 468,
+   "quota_errors": 0,
+   "timeouts": 0,
+   "invalid": 0,
+   "errors": 0,
+   "skipped": 0,
+   "remaining_requests": "14"
+  },
+  "feed_errors": {}
+ },
+ "news_delay_min": null,
+ "signals": []
+}
