@@ -37,7 +37,7 @@ Line numbers are from the research branch.
 | M3 | Medium | Impossible candles accepted | Fixed on the branch, one shared check, `lab/core.py:103` |
 | M4 | Medium | 2019-2026 used twice, failed companies missing | Documented in `research/trend.py`. Not reused |
 | M5 | Medium | Old replay's comparison says nothing | Replaced by the study in `candles.py`; old replay kept for software checks |
-| M6 | Medium | No automatic tests | Fixed on the branch, `.github/workflows/tests.yml`. It also blocks trading-code changes to `main` until 8 Feb |
+| M6 | Medium | No automatic tests | Fixed on the branch, `.github/workflows/tests.yml`. A pull request that changes trading code on `main` before 9 Feb gets a red check. It is a warning only: `main` is unprotected, and direct pushes are not checked |
 | M7 | Medium | Filler time 13:30 looks fresh | Fixed on the branch, `lab/feeds.py:66` |
 | M8 | Medium | A position left open was forgotten overnight | Fixed in the new paper account, `research/paper.py:118`. Live run: only reported |
 | L1 | Low | Failed AI task not counted | Fixed on the branch, `lab/pipeline.py:95` |
@@ -52,7 +52,7 @@ M1, M2 and M7 change trading decisions, so they are **not** on `main`.
 |---|---|---|
 | Google News feed | "solely for ... a personal feed reader"; "Any other use of the feed is expressly prohibited" | Read in the feed itself |
 | [Yahoo](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html) | No automated collection without permission | Read |
-| [NSE terms](https://www.nseindia.com/static/nse-terms-of-use) | Search extracts show bans on automated collection and on virtual trading or simulation | **Page would not load**; extract only |
+| [NSE website terms](https://www.nseindia.in/static/nse-terms-of-use) | No "systematic or automated data collection"; content not to be used "for any gaming, virtual trading or simulation activities under any circumstances whatsoever" | Read |
 | [SEBI circular, 24 May 2024](https://www.sebi.gov.in/legal/circulars/may-2024/norms-for-sharing-of-real-time-price-data-to-third-parties_83572.html) | Limits passing real-time prices to third parties; aimed at virtual trading platforms | Only title and number loaded; extract only |
 | BSE | Refuses automated visits | Unread |
 | Broker data (Upstox, Zerodha) | Needs a login, out of scope. Extracts say Zerodha also bars mock trading use | Partly read |
@@ -61,7 +61,7 @@ M1, M2 and M7 change trading decisions, so they are **not** on `main`.
 | SEBI press releases | Reuse terms not found | Unclear |
 | [GDELT](https://www.gdeltproject.org/about.html#termsofuse) | "unlimited and unrestricted use", with credit | Read. **Possible news source**; does not solve prices |
 
-This is a reading of public terms, not legal advice. **Buying or exporting prices from a broker may not be enough**: simulated trading appears to need its own permission.
+This is a reading of public terms, not legal advice. NSE's ban covers what is on its website and app. **Prices bought or exported elsewhere may carry the same ban**, so check that licence for simulated trading.
 
 **To unblock C2**, one of these is needed, in writing:
 1. NSE permission covering collection, storage and simulated trading by an individual. NSE publishes a
@@ -83,7 +83,7 @@ Unavailable today: one-minute OHLCV, bid and ask, GIFT Nifty, India VIX, Nifty c
 - **Paper account** (`research/paper.py`): one continuing INR 2,000 account per strategy, with an append-only, hash-chained ledger.
   Tested by stopping it after every single line, and in the middle of every line: it always resumes to the same ledger. Running it twice changes nothing.
 - **Open positions** are never dropped. Without prices they stay on the books at the last known price, raise an alert, and are sold at the next real price with delivery charges.
-- **Stops**: 10% drawdown ends the account for good, across days. Stale prices block entries. No borrowing and no short selling, checked independently from the fills.
+- **Stops**: a 10% drawdown ends the account for good, across days. A sudden price jump can still lose more than 10%. Stale prices block entries. No borrowing and no short selling, checked independently from the fills.
 - **Missed days** are recorded. Alerts are plain output plus exit code 2, so no account or message service is needed.
 - **Reports** show net result, expectancy, 95% range, drawdown, matched benchmarks, price and news delay, and results at double costs and later data.
 
@@ -106,6 +106,8 @@ python research/inputs.py --example DIR      made-up inputs, the same bytes ever
 python research/paper.py run --inputs DIR    exit code 2 on the example, as intended: a strategy hit its drawdown stop
 ```
 
+GitHub runs the same three suites on every push. Its first run failed on one older test that depended on this laptop's settings; the test was fixed and the next run passed.
+
 The tests were tested too: eleven deliberate errors in copies of the new code. Two were missed at first, both in the ledger; tests were added, and all eleven are now caught.
 
 ## Release checklist
@@ -115,6 +117,6 @@ The tests were tested too: eleven deliberate errors in copies of the new code. T
 - [ ] Owner decides on the live run (A, B or C)
 - [ ] Written permission for prices, recorded in `manifest.json`
 - [ ] One dry week on permitted live recordings, reconciled every day
-- [ ] After 8 Feb: review and merge. Not before: the check on pull requests blocks it, and merging switches the live feeds off
+- [ ] After 8 Feb: review and merge. Not before: merging changes the frozen code and stops the live run
 - [ ] 250 forward days, one registered look
 - [ ] Repeat on new data before any talk of real money

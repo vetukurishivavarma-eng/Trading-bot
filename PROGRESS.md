@@ -14,7 +14,7 @@
 ## Research branch `research/candles` (do not merge before 9 Feb: it changes trading code and switches the forbidden feeds off)
 - `AUDIT.md`: register, scores, plan for the live run, release checklist. Real money: NO-GO.
 - `research/INPUTS.md`: file formats. `research/paper.py`: crash-safe paper accounts. `research/candles.py`: registered study. `research/verify_live.py`: check the live run.
-- Blocker: no permitted price data. NSE appears to require its own permission for simulated trading, even for files bought elsewhere.
+- Blocker: no permitted price data. NSE's website terms ban simulated trading outright; any other licence must allow it by name.
 - Any change to the files listed in `research/inputs.py` CODE needs `python research/candles.py --register "why"`, possible only until the first real result.
 - Owner to decide: pause, keep or cancel the live run (AUDIT.md, plan A, B or C).
 
