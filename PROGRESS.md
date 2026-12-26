@@ -10,8 +10,9 @@
 - [x] Dashboard plays a recorded real session from `data/session.json` (gitignored; the hosted copy gets it as a Render secret file)
 
 - [x] Live paper trading on the laptop: `run_live.cmd` (Google News company searches, Yahoo 1-min prices, INR 2,000, one position).
-      Started by the one-time Windows task "News Paper Lab - Monday paper trading", 28 Dec 2026 09:00. Results: `data/live-*.json`.
-      Unproven until that day: Yahoo's real delay for NSE, and how late Google News shows headlines (older than 10 min is dropped)
+      Windows task "News Paper Lab - weekday paper trading", Mon-Fri 09:00, 28 Dec 2026 to 8 Feb 2027. Results: `data/live-*.json`.
+      Headlines up to 30 min old are accepted (set 26 Dec, before the test). Do not change trading rules during the run.
+      Unproven until the first session: Yahoo's real delay for NSE
 
 ## Waiting on the owner
 - [ ] Hosted AI run: needs a free Groq key in `GROQ_API_KEY` (no card). Then `python -m lab.replay --ai`

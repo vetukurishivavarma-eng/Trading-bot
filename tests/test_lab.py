@@ -549,3 +549,13 @@ def test_ai_gst_order_is_blocked_end_to_end():
             return await ai.GroqAI("k", c).decide(news(head), ["ICICIBANK"])
     d = asyncio.run(go())
     assert d.direction == 0 and "tax matter" in d.reason
+
+
+def test_live_monitor_accepts_headlines_up_to_30_minutes_old(monkeypatch):
+    from lab import server
+    monkeypatch.setattr(server, "LIVE", True)
+    monkeypatch.setenv("FEEDS", "off")
+    m = server.Lab().monitor
+    old = lambda i, mins: news(f"Infosys item {i}", i=str(i), delay=mins * 60)  # noqa: E731
+    assert [m.intake.check(old(i, x), ["INFY"]) for i, x in ((1, 25), (2, 35))] == ["ok", "stale"]
+    assert m.rules.p.max_runup_bps == 40

@@ -68,7 +68,8 @@ class Lab:
         self.ai = GroqAI()
         self.prices = feeds.YahooPrices() if LIVE else None
         # Yahoo may lag by up to 15 minutes: accept older quotes, and square off early enough to still fill before the close.
-        self.monitor = Pipeline(small_account(self.params).with_(quote_max_age=1200, square_off=15 * 3600.0), "monitor",
+        # Google News shows most headlines 5 to 30 minutes late, so accept that age; the 0.4% run-up gate still applies.
+        self.monitor = Pipeline(small_account(self.params).with_(quote_max_age=1200, square_off=15 * 3600.0, stale_after=1800), "monitor",
                                 "live news, live Yahoo prices", self.ai) if LIVE else \
             Pipeline(self.params, "monitor", "live news, no price feed", self.ai)
         for e in filter(None, (self.monitor.rules, self.monitor.ai_engine)):
