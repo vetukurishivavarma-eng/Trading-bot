@@ -1,0 +1,54 @@
+{
+ "frozen_at": "2026-12-26T23:59:00+05:30",
+ "candle_minutes": 5,
+ "config": {
+  "look": 6,
+  "wick": 2.0,
+  "trend": true,
+  "vol": 0.0,
+  "size": 0.5,
+  "regime": "any"
+ },
+ "spread_bps": 6.0,
+ "forward_days": 250,
+ "min_trades": 60,
+ "alpha": 0.05,
+ "params_hash": "f4b120b87d961561",
+ "market_symbol": "NIFTYBEES",
+ "family": [
+  "candles",
+  "news",
+  "news + candle",
+  "context",
+  "candles + context",
+  "news + context",
+  "news + candle + context"
+ ],
+ "context": {
+  "decide_ist": "10:01",
+  "voters": [
+   "gift",
+   "us",
+   "breadth",
+   "opening_range"
+  ],
+  "deadband": {
+   "gift": 0.002,
+   "us": 0.003,
+   "breadth": 0.2,
+   "opening_range": 0.0
+  },
+  "vix_veto_percentile": 0.9,
+  "min_average_vote": 0.5
+ },
+ "target": "Return of the market ETF over the 45 minutes after 10:01 IST, the same 45 minutes every trade may last. Second target: to 15:00.",
+ "hypotheses": [
+  "Each family member: its average trade earns more than zero after costs and beats its random comparison.",
+  "candles: buy after hammer, bullish engulfing or morning star. news: the fixed news rules. news + candle: first bullish pattern within 30 minutes after good news.",
+  "context: buy the ETF at 10:01 when the average vote of gift, us, breadth and opening range is at least 0.5 and VIX is below the 90th percentile of its own last 60 closes.",
+  "... + context: the same trades, only from 10:01 on and only on such days. Unknown inputs mean no trade."
+ ],
+ "rule": "One look at the first 250 trading days after the freeze. Supported only if the 95% range is above zero, Holm-corrected p < 0.05 over all seven, p vs random < 0.05, and still positive at double spread and slippage. Anything else is negative or inconclusive.",
+ "secondary": "Single patterns, walk-forward over 32 settings, feature ablations, predictions, and all history before the freeze are exploratory and cannot confirm anything.",
+ "hash": "5619c0eb3b2633c1"
+}

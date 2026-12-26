@@ -23,8 +23,9 @@ Settings are environment variables, listed in `.env.example` (for example `$env:
 | News in replay | Synthetic, fictional companies |
 | Prices in replay | Synthetic random walk |
 | SEBI and RBI press releases | **Live** official RSS, polled (SEBI asks for 60 min, RBI every 5 min). SEBI gives a date with no time, so its delay cannot be measured |
-| Live prices | **None by default**: no source was found that is official, free and usable without a broker login. `run_live.cmd` opts in to Yahoo's unofficial feed for personal use on the owner's laptop; spread and size are assumed. Always off on a hosted copy |
-| Hosted AI | Built and tested against a mocked provider. **Not yet run against the real one**: needs your key |
+| Live prices | Off by default. The weekday test on GitHub and `run_live.cmd` use Yahoo's unofficial one-minute **closing prices**, not full candles. Spread and size are assumed. Yahoo's terms bar automated collection: see [AUDIT.md](AUDIT.md) |
+| Company news | Google News searches in the same runs. The feed's own notice allows personal feed readers only: see [AUDIT.md](AUDIT.md) |
+| Hosted AI | One real Groq call confirmed in the 26 Dec smoke test. No full trading day has run yet |
 
 The synthetic replay has two worlds. *Planted*: headlines move prices by design (does the software detect an effect that
 exists?). *No effect*: same headlines, no price impact (does it invent profit?). Both are software checks. The rules and the
@@ -40,9 +41,23 @@ headlines were written by the same author, so neither result predicts real perfo
   becomes visible only at start + interval + 1 s. Without bid/ask a 6 bps spread is **modeled**, and size is guessed at 5% of volume.
 - At least 10 trading days. The run tunes, then writes `config/frozen.json`.
 
-**30-day forward test:** leave the monitor running so that `data/live_log.jsonl` records news with true receive times. Later
-add price bars you are allowed to use and run the same command with `--news data\live_log.jsonl --forward`. Frozen parameters are
-hash-checked, and anything from before the freeze is ignored.
+**Forward test:** runs on GitHub Actions on weekdays from 28 Dec 2026 to 8 Feb 2027 (`.github/workflows/paper-trading.yml`, `lab/cloud.py`).
+Results go to the `results` branch. Its rules are frozen. It is too short to prove a small edge.
+
+## Results so far
+
+**No tested strategy has shown an edge.** Trend and drift tests failed on 2019-2026, the 24 Dec session lost INR 15.23 with AI, and the 30-day news
+backtest is invalid because publication times are unreliable. Details: [PROGRESS.md](PROGRESS.md) and [AUDIT.md](AUDIT.md).
+
+## Candles and market context
+
+`research/candles.py` tests candlestick patterns, the news rules, market context and their combinations on files you supply. It downloads nothing and is
+separate from the running test. Only made-up prices have been used so far, so it says nothing about real markets yet.
+
+```powershell
+python research\candles.py --synthetic                                       # software check, about 3 minutes
+python research\candles.py --bars bars.csv --news news.jsonl --context c.csv  # your own history, exploratory
+```
 
 ## Method
 
@@ -51,7 +66,8 @@ hash-checked, and anything from before the freeze is ignored.
   `reports/oos_runs.jsonl`, so repeated peeking is visible.
 - Costs: spread, 2 bps slippage, 10% missed fills, max 20% of displayed size, and Zerodha's NSE intraday schedule
   (delivery rates if a position is ever stuck overnight). Statutory rounding is ignored.
-- Limits: 10% per position, 5 positions, 2% daily loss, 10% drawdown kill, square-off 15:15, one order per event and symbol.
+- Limits in replay: 10% per position, 5 positions, 2% daily loss, 10% drawdown kill, square-off 15:15, one order per event and symbol.
+  The live test uses INR 2,000 a day, all of it in one position, and squares off at 15:00.
 - **Precision** = profitable closed trades / closed trades, after costs. **Coverage** = events that caused an order / fresh events naming a known company.
   **95% range** = bootstrap of the mean trade.
 - Benchmarks: no trade, equal-weight buy and hold, random entry (ignores the text).
@@ -66,15 +82,12 @@ absence of quotes. The multi-agent pipeline was not built: it was conditional on
 | Need | Choice | Why, and what was rejected |
 |---|---|---|
 | Hosting | [Render Free](https://render.com/docs/free) | No card needed, 750 h/month, 512 MB / 0.1 CPU. Sleeps after 15 min idle, about 1 min to wake, disk is wiped. **Not always-on.** [Hugging Face](https://huggingface.co/docs/hub/spaces-overview) Docker Spaces need a paid plan; Koyeb (per third-party reports) and Cloud Run need a card |
-| Continuous monitoring | Your laptop, about 60 MB | Free Render cannot do it, and its cron jobs and workers are paid |
+| Weekday test | GitHub Actions, two jobs a day | Free for a public repository. Free Render sleeps, and its cron jobs and workers are paid |
 | Storage | Local JSON files | Render's free Postgres expires after 30 days, too short for a forward test |
 | AI | [Groq](https://console.groq.com/docs/rate-limits) `openai/gpt-oss-20b` | [Strict JSON schema](https://console.groq.com/docs/structured-outputs); 10 req/min, 100/day, 200K tokens/day. Gemini's free tier [uses your content to improve products](https://ai.google.dev/gemini-api/docs/pricing) |
-| Prices | Your own files | [Upstox](https://upstox.com/developer/api-documentation/v3/get-historical-candle-data) offers free minute candles but needs a broker login token, which is out of scope. NSE's terms pages timed out, so its data is not used |
+| Prices | Your own files | [Upstox](https://upstox.com/developer/api-documentation/v3/get-historical-candle-data) offers free minute candles but needs a broker login token, which is out of scope. NSE bars automated collection and virtual-trading use without written permission, so its data is not used |
 | Fees | [Zerodha schedule](https://zerodha.com/charges) | Public and itemized |
 
-## Free deployment (not done; needs your go-ahead)
+## Deployment
 
-1. Source is in the GitHub repository `Trading-bot`, including `reports/results.json`. Push after each new replay.
-2. Render > New > Blueprint > pick the repository. Check that the plan reads **Free** and add no payment method.
-3. Copy the generated `ADMIN_TOKEN` from the Render dashboard to use the buttons. Replays are disabled there; run them locally.
-4. Rerun `lab.bench` on that host before quoting any latency for it.
+The dashboard runs on Render Free at https://news-paper-lab.onrender.com and redeploys on every push to `main`. It does no trading.

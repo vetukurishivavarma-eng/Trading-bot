@@ -9,6 +9,12 @@
 - Smoke test passed on GitHub 26 Dec (both parts, real Groq call, results saved). No full trading day has run yet.
 - The laptop task "News Paper Lab - weekday paper trading" is disabled; `run_live.cmd` still works by hand.
 
+## Research branch `research/candles` (26 Dec, do not merge before 8 Feb without checking the freeze)
+- `AUDIT.md`: scores, findings and GO/NO-GO. Real money: NO-GO.
+- `research/candles.py`, `research/context.py`: candle, news and market-context tests on supplied files. Rules fixed in `research/prereg.json`.
+- Only made-up prices so far. Blocker: no free data source whose terms allow this use.
+- Owner to decide: keep using Google News and Yahoo or not (C1); allow a record-only fix for H1-H3 or not.
+
 ## Rules for the 30-day test
 - Trading rules are frozen until 8 Feb. Fix crashes only; do not tune on daily results.
 - Judge the total over all days, against doing nothing and against the 25 stocks' own move.
@@ -23,7 +29,7 @@
 ## Findings
 - 24 Dec real session, INR 2,000: Groq -15.23 (5 trades, 1 won), rules 0 after the order fix. It assumed a 1-minute news delay, which is too kind.
 - With the buy filter added later, the same saved answers gave -14.43. Do not tune further on that day.
-- 30-day news backtest is INVALID: Google News gives older headlines a fake 13:30 IST time (2,650 of 3,459).
+- 30-day news backtest is INVALID: Google News gives older headlines a fake 13:30 IST time (2,650 of 3,459). The audit counted 3,070 of all 5,519, and 176 of 1,424 even from 21 Dec on.
 - Multi-day trend (`research/trend.py`), scored once on 2019-2026: 14.9%/yr against 16.3% for holding the same stocks and 12.9% for a
   Nifty ETF; beat 29% of random picks. At INR 2,000, charges cut it to 2.4%/yr. That test period is used up.
 - Drift after big moves (`research/drift.py`), chosen on 2010-2018, scored once on 2019-2026: 251 trades averaged -0.52% against the
@@ -37,6 +43,6 @@ Zero spend, virtual INR only, no broker credentials or live orders, no local LLM
 The repo is public: never commit keys or price data. Groq key lives in the `GROQ_API_KEY` repo secret and local `.env` only.
 
 ## Resume
-`python -m pytest -q` (63 tests), then read the `results` branch.
+`python -m pytest -q` (107 pass, 6 expected failures on the research branch; 63 on main), then read the `results` branch.
 Map: core (types, intake, rules), sim (ledger, risk), replay (tuning, reports), pipeline (live path), feeds (news, Yahoo prices), ai, server,
 cloud (GitHub runs), static/, research/.
