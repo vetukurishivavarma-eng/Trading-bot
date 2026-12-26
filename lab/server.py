@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -17,7 +18,7 @@ from fastapi.responses import FileResponse
 
 from . import feeds, fixtures
 from .ai import GroqAI
-from .core import Decision, News, Params, Quote
+from .core import IST, Decision, News, Params, Quote
 from .pipeline import Pipeline, health
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,6 +30,14 @@ LOG = ROOT / "data" / "live_log.jsonl"
 SESSION = ROOT / "data" / "session.json"
 if HOSTED and not SESSION.exists():
     SESSION = Path("/etc/secrets/session.json")
+
+
+LIVE = os.getenv("LIVE_PRICES") == "yahoo" and not HOSTED  # personal local use only
+
+
+def small_account(params, cash=2000.0):
+    """One full-size slot: 10% of a small account buys almost nothing."""
+    return params.with_(cash=float(cash), position_pct=1.0, max_positions=1)
 
 
 class SavedAI:
@@ -57,9 +66,18 @@ class Lab:
         fz = ROOT / "config" / "frozen.json"
         self.params = Params(**json.loads(fz.read_text())["params"]) if fz.exists() else Params()
         self.ai = GroqAI()
-        self.monitor = Pipeline(self.params, "monitor", "live news, no price feed", self.ai)
+        self.prices = feeds.YahooPrices() if LIVE else None
+        # Yahoo may lag by up to 15 minutes: accept older quotes, and square off early enough to still fill before the close.
+        self.monitor = Pipeline(small_account(self.params).with_(quote_max_age=1200, square_off=15 * 3600.0), "monitor",
+                                "live news, live Yahoo prices", self.ai) if LIVE else \
+            Pipeline(self.params, "monitor", "live news, no price feed", self.ai)
+        for e in filter(None, (self.monitor.rules, self.monitor.ai_engine)):
+            e.curve_every = 60
+        self.live_file = LOG.parent / f"live-{datetime.now(IST):%Y-%m-%d-%H%M}.json"
         self.demo = None
         self.feeds = [feeds.Feed(k, v) for k, v in feeds.FEEDS.items()] if os.getenv("FEEDS", "on") != "off" else []
+        if LIVE and self.feeds:
+            self.feeds += [feeds.Feed(k, v, 180) for k, v in feeds.COMPANY_FEEDS.items()]
         self.tasks, self.demo_tasks, self.replay = set(), [], None
         self.replay_error = None
 
@@ -81,6 +99,18 @@ class Lab:
                 while buf:
                     f.write(json.dumps(buf.popleft()) + "\n")
 
+    def save_live(self):
+        """The ledger lives in memory: keep a copy on disk. ponytail: a restart begins a new ledger and a new file."""
+        if self.prices and self.prices.quotes:
+            tmp = self.live_file.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.monitor.state() | dict(prices=self.prices.state())), "utf-8")
+            tmp.replace(self.live_file)
+
+    async def keep_live(self):
+        while True:
+            await asyncio.sleep(60)
+            self.save_live()
+
     async def play(self, pipe):
         """One synthetic day through the real pipeline: about 20 seconds of wall time."""
         days = fixtures.trading_days(1)
@@ -98,9 +128,7 @@ class Lab:
         s = json.loads(SESSION.read_text("utf-8"))
         for t in self.demo_tasks:
             t.cancel()
-        # One full-size slot: 10% of a small account buys almost nothing.
-        params = self.params.with_(cash=float(s["cash"]), position_pct=1.0, max_positions=1)
-        self.demo = Pipeline(params, "demo", f"historical {s['day']}", SavedAI(s["ai"]) if s["ai"] else None, simulated_time=True)
+        self.demo = Pipeline(small_account(self.params, s["cash"]), "demo", f"historical {s['day']}", SavedAI(s["ai"]) if s["ai"] else None, simulated_time=True)
         for e in filter(None, (self.demo.rules, self.demo.ai_engine)):
             e.curve_every = 60
         self.demo_tasks = [asyncio.create_task(self.demo.run()),
@@ -131,6 +159,9 @@ async def lifespan(app):
         lab.spawn(lab.flush())
         for f in lab.feeds:
             lab.spawn(f.loop(client, lab.monitor.offer))
+        if lab.prices:
+            lab.spawn(lab.prices.loop(client, lab.monitor.offer))
+            lab.spawn(lab.keep_live())
         if HOSTED and SESSION.exists():  # visitors have no token, so play it once at start
             lab.start_session()
         yield
@@ -139,6 +170,7 @@ async def lifespan(app):
             t.cancel()
         await asyncio.gather(*running, return_exceptions=True)
         lab.flush_now()
+        lab.save_live()
 
 
 app = FastAPI(title="News Paper Lab", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -190,6 +222,7 @@ async def state():
     return dict(now=time.time(), uptime_s=round(time.time() - STARTED), hosted=HOSTED,
                 controls="locked" if HOSTED and not TOKEN else "token" if TOKEN else "open", health=health(),
                 feeds=[f.state() for f in lab.feeds], monitor=lab.monitor.state(),
+                prices=lab.prices.state() if lab.prices else None,
                 demo=lab.demo.state() if lab.demo else None, params=lab.params.hash(),
                 ai=dict(enabled=lab.ai.enabled, **lab.ai.stats, used_today=lab.ai.today),
                 session=SESSION.exists(), replay="running" if lab.replay and lab.replay.poll() is None else "idle", replay_error=lab.replay_error)

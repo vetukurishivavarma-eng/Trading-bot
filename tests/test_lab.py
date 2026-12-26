@@ -464,3 +464,65 @@ def test_recorded_session_plays_through_both_engines():
     assert [d["engine"] for d in st["ai_run"]["decisions"]] == ["ai:test"]
     for e in (p.rules, p.ai_engine):
         assert len(e.trades) == 1 and e.trades[0]["entry_ts"] >= t + 180 and 1900 < e.cash < 2100
+
+
+def test_live_prices_give_only_new_completed_bars():
+    y = feeds.YahooPrices(["INFY"])
+    now = T0 + 130
+    body = {"INFY.NS": dict(timestamp=[T0, T0 + 60, T0 + 120], close=[100.0, 101.0, 102.0])}
+    q, = y.parse(body, now)                                    # the 120 s bar is still forming
+    assert q.ts == T0 + 120 and q.available == now and q.bid < 101 < q.ask
+    assert y.parse(body, now + 5) == []                        # nothing new
+    body["INFY.NS"]["close"][2] = None
+    assert y.parse(body, now + 60) == []                       # gap in the data
+    assert y.parse({"INFY.NS": {}, "EVIL.NS": dict(timestamp=[T0], close=[1.0])}, now) == []
+
+
+def test_live_price_failure_is_recorded_not_raised():
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(429))) as c:
+            y = feeds.YahooPrices(["INFY"])
+            return await y.poll(c, lambda q: True), y.state()
+    fails, st = asyncio.run(go())
+    assert fails == 1 and "429" in st["error"] and st["quotes"] == 0
+
+
+def test_live_monitor_trades_a_burst_and_ai_waits_its_turn(monkeypatch):
+    """Wall clock pinned inside a session: news and quotes go in, both engines buy, every AI call respects the gap."""
+    from lab import pipeline, server
+    clock = [T0 + 1000.0]
+    monkeypatch.setattr(pipeline.time, "time", lambda: clock[0])
+
+    class FakeAI:
+        enabled, waits = True, 0
+
+        def wait_s(self):
+            self.waits += 1
+            return 0
+
+        async def decide(self, n, syms, started=None):
+            return Decision(n.id, "ai:fake", clock[0], syms[0], 1, 0.9, "order_win")
+
+    async def go(open_):
+        clock[0] = T0 + (1000.0 if open_ else 12 * 3600)
+        ai_ = FakeAI()
+        p = Pipeline(server.small_account(Params(fill_prob=1.0)).with_(quote_max_age=1200), "monitor", "live", ai_)
+        w = asyncio.create_task(p.run())
+
+        def q(ts):
+            return Quote("INFY", ts, ts + 5, 1000.0, 1000.6, 1000, 1000, 0, "live")
+        for i in range(17):
+            p.offer(q(clock[0] - 960 + 60 * i - 5))
+        for i, h in enumerate(("Infosys wins Rs 900 crore order", "Infosys bags UK contract worth 70 million")):
+            p.offer(news(h, t=clock[0] - 60, i=f"b{i}", feed="live"))
+        await p.q.join()
+        await asyncio.gather(*p.ai_tasks)
+        p.offer(q(clock[0] + 60))
+        await p.q.join()
+        w.cancel()
+        assert not p.counts["errors"]
+        return p, ai_
+    p, ai_ = asyncio.run(go(True))
+    assert ai_.waits == 2 and "INFY" in p.rules.positions and "INFY" in p.ai_engine.positions
+    p, ai_ = asyncio.run(go(False))
+    assert ai_.waits == 0 and not p.rules.positions            # after hours: no quota spent, no trades

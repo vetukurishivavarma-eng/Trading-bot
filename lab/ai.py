@@ -60,6 +60,10 @@ class GroqAI:
     def enabled(self):
         return bool(self.key)
 
+    def wait_s(self):
+        """Seconds until the free plan's per-minute limit allows another call."""
+        return max(0.0, self.last + MIN_GAP + 0.1 - time.monotonic()) if self.last else 0.0
+
     async def decide(self, news, candidates, started=None):
         """started = wall-clock time the news was ready; decision ts includes the model's real latency."""
         t0, base = time.perf_counter(), started if started is not None else time.time()

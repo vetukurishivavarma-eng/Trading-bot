@@ -51,7 +51,7 @@ function draw() {
   const src = $("source").value, strat = $("strategy").value, run = all[strat];
   health(src);
   const live = src === "monitor";
-  $("feedlabel").textContent = live ? "News: LIVE official RSS, polled. Prices: UNAVAILABLE, so no fills." :
+  $("feedlabel").textContent = live ? (state?.prices ? "LIVE: real news and Yahoo prices, polled. Spread is assumed." : "News: LIVE official RSS, polled. Prices: UNAVAILABLE, so no fills.") :
     src === "demo" && real() ? `Data: REAL news and prices of ${state.demo.feed.slice(11)}, played back fast. News delay and spread are assumed.` :
     ["historical", "forward"].includes(src) ? "Data: HISTORICAL, supplied by you" : "Data: SYNTHETIC. Fictional companies and prices.";
   if (!run) return;
@@ -78,7 +78,7 @@ function chart(all, strat, live) {
   $("legend").replaceChildren(...names.map(k => h("span", {}, h("i", {className: "key", style: `background:${color(k)}`}), nm(k))));
   $("curvetable").replaceChildren();
   if (!names.length) {
-    box.replaceChildren(h("p", {className: "dim"}, live ? "No equity curve: there is no authorized free price feed, so the monitor records decisions but cannot fill orders." : "No price data yet."));
+    box.replaceChildren(h("p", {className: "dim"}, live && state?.prices ? "Waiting for the market: prices arrive 09:15 to 15:30 on trading days." : live ? "No equity curve: there is no authorized free price feed, so the monitor records decisions but cannot fill orders." : "No price data yet."));
     return;
   }
   const ts = [...new Set(names.flatMap(k => all[k].curve.map(p => p[0])))].sort((a, b) => a - b);
@@ -166,6 +166,7 @@ function health(src) {
   const row = (k, v) => [h("dt", {}, k), h("dd", {}, v)];
   const ms = o => o.n ? [o.p50.toFixed(2), o.p95.toFixed(2), o.p99.toFixed(2), o.n] : ["n/a", "n/a", "n/a", 0];
   const sl = p.source_latency_ms;
+  const y = state.prices;
   $("health").replaceChildren(
     h("p", {className: "small dim"}, `Internal pipeline time in ms, ${src === "demo" ? (real() ? "real session" : "synthetic day") : "live monitor"}`),
     table(["Stage", "p50", "p95", "p99", "n"], [["Queue wait", ...ms(l.queue)], ["Parse", ...ms(l.parse)], ["Decide", ...ms(l.decide)], ["Order", ...ms(l.order)], ["Total", ...ms(l.total)]], 1),
@@ -176,6 +177,7 @@ function health(src) {
       row("Stale / duplicate / backlog", `${c.stale || 0} / ${c.duplicate || 0} / ${c.backlog || 0}`),
       row("Memory / CPU", `${state.health.rss_mb} MB / ${state.health.cpu_percent}%`)),
     h("h3", {}, "News feeds"), h("dl", {}, state.feeds.length ? state.feeds.map(f => row(f.name, h("span", {className: f.error ? "down" : ""}, f.error ? `Failing: ${f.error}` : f.last_ok ? `OK ${when(f.last_ok)}, every ${Math.round(f.interval_s / 60)} min` : "Waiting for first poll"))) : row("Feeds", "Switched off")),
+    y ? h("dl", {}, row("Yahoo prices", h("span", {className: y.error ? "down" : ""}, y.error ? `Failing: ${y.error}` : y.last_ok ? `OK ${when(y.last_ok)}, ${y.delay_s ?? "?"} s behind` : "Waiting for market hours"))) : null,
     h("h3", {}, "Hosted AI"), h("dl", {}, a.enabled ? [row("Calls today / answered", `${a.used_today} / ${a.ok}`), row("Tokens", a.tokens), row("Quota errors / timeouts / invalid", `${a.quota_errors} / ${a.timeouts} / ${a.invalid}`), row("Provider requests left", a.remaining_requests ?? "unknown")] : row("Status", "Not configured, no AI decisions are made")));
 }
 

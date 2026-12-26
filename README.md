@@ -23,7 +23,7 @@ Settings are environment variables, listed in `.env.example` (for example `$env:
 | News in replay | Synthetic, fictional companies |
 | Prices in replay | Synthetic random walk |
 | SEBI and RBI press releases | **Live** official RSS, polled (SEBI asks for 60 min, RBI every 5 min). SEBI gives a date with no time, so its delay cannot be measured |
-| Live prices | **None.** No source was found that is official, free and usable without a broker login. The live monitor logs decisions but never fills |
+| Live prices | **None by default**: no source was found that is official, free and usable without a broker login. `run_live.cmd` opts in to Yahoo's unofficial feed for personal use on the owner's laptop; spread and size are assumed. Always off on a hosted copy |
 | Hosted AI | Built and tested against a mocked provider. **Not yet run against the real one**: needs your key |
 
 The synthetic replay has two worlds. *Planted*: headlines move prices by design (does the software detect an effect that

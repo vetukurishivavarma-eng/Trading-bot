@@ -9,6 +9,10 @@
 - [x] Order rule fixed: rulings/tax orders and customer-side headlines no longer count as order wins
 - [x] Dashboard plays a recorded real session from `data/session.json` (gitignored; the hosted copy gets it as a Render secret file)
 
+- [x] Live paper trading on the laptop: `run_live.cmd` (Google News company searches, Yahoo 1-min prices, INR 2,000, one position).
+      Started by the one-time Windows task "News Paper Lab - Monday paper trading", 28 Dec 2026 09:00. Results: `data/live-*.json`.
+      Unproven until that day: Yahoo's real delay for NSE, and how late Google News shows headlines (older than 10 min is dropped)
+
 ## Waiting on the owner
 - [ ] Hosted AI run: needs a free Groq key in `GROQ_API_KEY` (no card). Then `python -m lab.replay --ai`
 - [ ] Real historical prices: needs minute bars the owner may legally use. Then `python -m lab.replay --news n.jsonl --bars b.csv`

@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import psutil
 
-from .core import Intake, News, find_symbols, rules_decide
+from .core import Intake, News, find_symbols, market_open, rules_decide
 from .replay import row
 from .sim import Engine
 
@@ -32,7 +32,7 @@ class Pipeline:
         self.lat = {k: deque(maxlen=5000) for k in ("queue", "parse", "decide", "order", "total")}
         self.source_lat = deque(maxlen=5000)
         self.max_depth = 0
-        self.ai_task = None
+        self.ai_task, self.ai_tasks, self.ai_lock = None, set(), asyncio.Lock()
 
     def offer(self, item, backlog=False):
         try:
@@ -82,15 +82,21 @@ class Pipeline:
         for k, v in (("queue", t0 - t_in), ("parse", t1 - t0), ("decide", t2 - t1), ("order", t3 - t2), ("total", t3 - t_in)):
             self.lat[k].append(v * 1000)
         self._record(row(n, d, outcome))
-        if self.ai_engine and syms:
-            if self.ai_task and not self.ai_task.done():
+        # Live, spend the daily quota only while a trade is possible.
+        if self.ai_engine and syms and (self.simulated or market_open(now)):
+            if len(self.ai_tasks) >= 10:  # about a minute of waiting at the free rate
                 self.counts["ai_busy_skipped"] += 1
             else:
                 self.ai_task = asyncio.create_task(self._ai(n, syms))
+                self.ai_tasks.add(self.ai_task)
+                self.ai_task.add_done_callback(self.ai_tasks.discard)
 
     async def _ai(self, n, syms):
-        d = await self.ai.decide(n, syms, n.received if self.simulated else None)
-        self._record(row(n, d, self.ai_engine.submit(d, n.published)))
+        async with self.ai_lock:  # one poll can bring several headlines: answer them in turn
+            if not self.simulated:
+                await asyncio.sleep(self.ai.wait_s())
+            d = await self.ai.decide(n, syms, n.received if self.simulated else None)
+            self._record(row(n, d, self.ai_engine.submit(d, n.published)))
 
     def _record(self, r):
         self.log.append(r)
