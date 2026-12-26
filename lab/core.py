@@ -138,6 +138,16 @@ _RULING = re.compile(r"\b(nclt|nclat|gst|tax|court|tribunal|itat|cestat|sebi|rbi
 _HEDGE = re.compile(r"\b(denies|denied|not|no|never|rumou?rs?|may|might|could|unconfirmed|cancel(?:s|led)?)\b|\?")
 
 
+def order_problem(headline):
+    """Why an "order win" headline is not one, or "". Shared by the rules and the AI check."""
+    text = headline.lower()
+    if _RULING.search(text):
+        return "order is a ruling or tax matter, not business won"
+    # The known company must be the winner, i.e. named before the verb ("X wins order from Wipro" is not Wipro's win).
+    verb, who = RULES[0][0].search(text), _ENTITY.search(text)
+    return "company is not the one winning the order" if verb and who and who.start() > verb.start() else ""
+
+
 def rules_decide(news, symbols, ts, name="rules"):
     def out(direction=0, conf=0.0, etype="none", ev="", why=""):
         return Decision(news.id, name, ts, symbols[0] if len(symbols) == 1 else None, direction, conf, etype, ev, why)
@@ -150,11 +160,7 @@ def rules_decide(news, symbols, ts, name="rules"):
     if not hits:
         return out(why="no rule matched")
     if any(h[1] == "order_win" for h in hits):
-        # The known company must be the winner, i.e. named before the verb ("X wins order from Wipro" is not Wipro's win).
-        why = ("order is a ruling or tax matter, not business won" if _RULING.search(text) else
-               "company is not the one winning the order" if _ENTITY.search(text).start() > RULES[0][0].search(text).start()
-               else "")
-        if why:
+        if why := order_problem(text):
             hits = [h for h in hits if h[1] != "order_win"]
             if not hits:
                 return out(why=why)

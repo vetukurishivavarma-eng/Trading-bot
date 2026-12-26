@@ -526,3 +526,26 @@ def test_live_monitor_trades_a_burst_and_ai_waits_its_turn(monkeypatch):
     assert ai_.waits == 2 and "INFY" in p.rules.positions and "INFY" in p.ai_engine.positions
     p, ai_ = asyncio.run(go(False))
     assert ai_.waits == 0 and not p.rules.positions            # after hours: no quota spent, no trades
+
+
+@pytest.mark.parametrize("head,etype,blocked", [
+    ("ICICI Bank Limited (NSE:ICICIBANK) Receives ₹17.16 Crore GST Order in West Bengal", "order_win", True),
+    ("Tata Steel Limited Receives NCLT Amalgamation Order", "order_win", True),
+    ("Itcons E-Solutions wins Rs 2.46 crore work order from Wipro Limited", "order_win", True),
+    ("Bajaj Finance among 3 stocks flashing White Marubozu pattern", "other", True),
+    ("Infosys wins Rs 900 crore order", "order_win", False), ("Infosys announces buyback", "buyback", False)])
+def test_ai_buys_need_concrete_good_news(head, etype, blocked):
+    assert bool(ai.weak_buy(1, etype, head)) == blocked
+    assert ai.weak_buy(-1, etype, head) == ""                  # bad news still triggers exits
+
+
+def test_ai_gst_order_is_blocked_end_to_end():
+    head = "ICICI Bank Receives Rs 17 Crore GST Order"
+    body = dict(symbol="ICICIBANK", event_type="order_win", evidence="Receives", direction="up", confidence=0.9, abstain=False)
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=dict(
+                choices=[dict(message=dict(content=json.dumps(body)))])))) as c:
+            return await ai.GroqAI("k", c).decide(news(head), ["ICICIBANK"])
+    d = asyncio.run(go())
+    assert d.direction == 0 and "tax matter" in d.reason
