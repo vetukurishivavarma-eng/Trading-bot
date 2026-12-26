@@ -566,6 +566,7 @@ def test_cloud_run_carries_the_ledger_and_publishes(monkeypatch, tmp_path):
     monkeypatch.setattr(server, "LIVE", True)
     monkeypatch.setattr(cloud, "STATE", tmp_path / "state" / "ledger.pkl")
     monkeypatch.setenv("GROQ_API_KEY", "SECRET-KEY")
+    monkeypatch.setenv("FEEDS", "on")                          # only builds the feed objects, downloads nothing
     now = [T0 + 600.0]
     monkeypatch.setattr(cloud.time, "time", lambda: now[0])
     lab = server.Lab()
