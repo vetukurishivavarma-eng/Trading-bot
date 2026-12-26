@@ -1,0 +1,59 @@
+# Paper trading (virtual money) every weekday until 8 Feb 2027. Results go to the "results" branch.
+# A push that changes this file only runs a two-minute smoke test.
+name: Paper trading
+on:
+  schedule:
+    - cron: "17 2 * * 1-5" # 07:47 IST: early, because GitHub often starts scheduled runs late
+  push:
+    branches: [main]
+    paths: [.github/workflows/paper-trading.yml]
+permissions:
+  contents: read
+concurrency:
+  group: paper-trading-${{ github.event_name }}
+env:
+  LIVE_PRICES: yahoo
+  SMOKE: ${{ github.event_name == 'push' && '1' || '0' }}
+jobs:
+  morning:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install -q -r requirements.txt
+      - run: python -u -m lab.cloud run 12:15
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ledger, path: state/ledger.pkl, retention-days: 1, if-no-files-found: ignore }
+  afternoon:
+    needs: morning
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: write # only to push the results branch
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install -q -r requirements.txt
+      - uses: actions/download-artifact@v4
+        continue-on-error: true # no morning ledger: start fresh
+        with: { name: ledger, path: state }
+      - run: python -u -m lab.cloud run 15:50
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      - name: Publish results
+        if: always()
+        run: |
+          git fetch -q origin results:results && git worktree add -q out results || git worktree add -q --orphan -b results out
+          python -m lab.cloud publish out
+          cd out
+          git add -A
+          git diff --cached --quiet && exit 0
+          git -c user.name="paper-trading" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Results $(TZ=Asia/Kolkata date +%F)"
+          git push -q origin results

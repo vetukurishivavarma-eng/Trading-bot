@@ -559,3 +559,36 @@ def test_live_monitor_accepts_headlines_up_to_30_minutes_old(monkeypatch):
     old = lambda i, mins: news(f"Infosys item {i}", i=str(i), delay=mins * 60)  # noqa: E731
     assert [m.intake.check(old(i, x), ["INFY"]) for i, x in ((1, 25), (2, 35))] == ["ok", "stale"]
     assert m.rules.p.max_runup_bps == 40
+
+
+def test_cloud_run_carries_the_ledger_and_publishes(monkeypatch, tmp_path):
+    from lab import cloud, server
+    monkeypatch.setattr(server, "LIVE", True)
+    monkeypatch.setattr(cloud, "STATE", tmp_path / "state" / "ledger.pkl")
+    monkeypatch.setenv("GROQ_API_KEY", "SECRET-KEY")
+    now = [T0 + 600.0]
+    monkeypatch.setattr(cloud.time, "time", lambda: now[0])
+    lab = server.Lab()
+    m = lab.monitor
+    buy_ = Decision("n1", "rules", T0 + 60, "INFY", 1, 0.9, "order_win")
+    for e in (m.rules, m.ai_engine):
+        for i in range(12):
+            if i == 1:
+                e.submit(buy_, gate=False)
+            e.on_quote(Quote("INFY", T0 + 60 * i, T0 + 60 * i + 1, 1000.0, 1000.6, 1000, 1000, 0, "live"))
+    lab.feeds[0].known, lab.feeds[0].first = {"a"}, False
+    lab.ai.today = 7
+    m.log.append(replay.row(news("Infosys wins order"), replace(buy_, ts=T0 + 60), "entry ordered"))
+    cloud.save(lab)
+    assert b"SECRET-KEY" not in cloud.STATE.read_bytes()
+    lab2 = server.Lab()
+    cloud.restore(lab2, cloud.load())
+    m2 = lab2.monitor
+    assert m2.rules.positions["INFY"].qty == m.rules.positions["INFY"].qty == 1 and m2.rules.equity() == m.rules.equity()
+    assert m2.ai_engine.positions and lab2.ai.today == 7 and lab2.feeds[0].known == {"a"} and not lab2.feeds[0].first
+    out = tmp_path / "out"
+    cloud.publish(out)
+    cloud.publish(out)                                         # publishing twice must not double the day
+    md = (out / "README.md").read_text("utf-8")
+    assert md.count("2025-") == 1 and "Total, 1 days" in md and "1 still open" in md
+    assert json.loads(next((out / "days").glob("*.json")).read_text("utf-8"))["signals"][0]["symbol"] == "INFY"
