@@ -23,8 +23,8 @@ Settings are environment variables, listed in `.env.example` (for example `$env:
 | News in replay | Synthetic, fictional companies |
 | Prices in replay | Synthetic random walk |
 | SEBI and RBI press releases | **Live** official RSS, polled (SEBI asks for 60 min, RBI every 5 min). SEBI gives a date with no time, so its delay cannot be measured |
-| Live prices | Off by default. The weekday test on GitHub and `run_live.cmd` use Yahoo's unofficial one-minute **closing prices**, not full candles. Spread and size are assumed. Yahoo's terms bar automated collection: see [AUDIT.md](AUDIT.md) |
-| Company news | Google News searches in the same runs. The feed's own notice allows personal feed readers only: see [AUDIT.md](AUDIT.md) |
+| Live prices | **Off on this branch.** The weekday test on `main` uses Yahoo's one-minute closing prices, which Yahoo's terms do not allow: see [AUDIT.md](AUDIT.md) |
+| Company news | **Off on this branch.** The weekday test on `main` uses Google News searches, which the feed's notice does not allow |
 | Hosted AI | One real Groq call confirmed in the 26 Dec smoke test. No full trading day has run yet |
 
 The synthetic replay has two worlds. *Planted*: headlines move prices by design (does the software detect an effect that
@@ -52,11 +52,13 @@ backtest is invalid because publication times are unreliable. Details: [PROGRESS
 ## Candles and market context
 
 `research/candles.py` tests candlestick patterns, the news rules, market context and their combinations on files you supply. It downloads nothing and is
-separate from the running test. Only made-up prices have been used so far, so it says nothing about real markets yet.
+separate from the running test. Files need a manifest stating the right to use them: [research/INPUTS.md](research/INPUTS.md). Only made-up prices have been used so far, so it says nothing about real markets yet.
 
 ```powershell
 python research\candles.py --synthetic                                       # software check, about 3 minutes
-python research\candles.py --bars bars.csv --news news.jsonl --context c.csv  # your own history, exploratory
+python research\inputs.py --example demo                                      # made-up input folder
+python research\paper.py run --inputs demo --ledger demo_ledger               # paper accounts
+python research\candles.py --inputs DIR                                       # your own permitted files, exploratory
 ```
 
 ## Method

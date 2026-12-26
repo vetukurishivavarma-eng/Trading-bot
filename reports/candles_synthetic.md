@@ -2,12 +2,14 @@
 
 **Virtual rupees only. Not financial advice.** Written by `research/candles.py`.
 
-Registration `5619c0eb3b2633c1`, code `d4d381e3ba1d414d`.
-False alarms: in 40 worlds with no effect, candles looked better than random (p < 0.05) in 2; about 2 expected.
+- Registration `4c32731f19f11c7c`, code `c01d8f6545a2a6df`, commit `dd8de84ba30e`.
+- False alarms: in 40 worlds with no effect, candles looked better than random (p < 0.05) in 2; about 2 expected.
 
 ## Planted effect (made-up prices)
 
-60 trading days, 2025-01-06 to 2025-03-28; 31500 complete candles. No trading: 0. Buy and hold: +4123.82 INR.
+60 trading days, 2025-01-06 to 2025-03-28; 31500 complete candles. No trading: 0.
+
+Buy and hold, one INR 2,000 account per stock, same costs: average +3494.12 INR, worst drop 0.00, 7 of 7 affordable.
 
 | Strategy | Signals | Trades | Net INR | Worst drop INR | Won | Per trade INR | Per trade bps (95% range) | Before charges bps | Sharpe | Random bps* | p vs random | p vs zero (Holm) | Verdict |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -131,7 +133,9 @@ Walk-forward over 32 settings: next-block mean +59.8 bps (+54.3 to +65.3), 149 t
 
 ## No effect (made-up prices)
 
-60 trading days, 2025-01-06 to 2025-03-28; 31500 complete candles. No trading: 0. Buy and hold: -41.73 INR.
+60 trading days, 2025-01-06 to 2025-03-28; 31500 complete candles. No trading: 0.
+
+Buy and hold, one INR 2,000 account per stock, same costs: average -40.83 INR, worst drop 58.46, 7 of 7 affordable.
 
 | Strategy | Signals | Trades | Net INR | Worst drop INR | Won | Per trade INR | Per trade bps (95% range) | Before charges bps | Sharpe | Random bps* | p vs random | p vs zero (Holm) | Verdict |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -144,6 +148,8 @@ Walk-forward over 32 settings: next-block mean +59.8 bps (+54.3 to +65.3), 149 t
 | news + candle + context | 8 | 6 | -16.62 | 16.66 | 33% | -2.77 | -15.7 (-37.0 to +4.2) | -5.1 | -2.8 | -25.5 | 0.281 | 1.000 | software check only, says nothing about markets |
 
 *Without context: same number of entries, same days, random stock and time. With context: the days the rule skipped, and p is against the same number of days picked at random.
+
+The 10% drawdown stop would have ended the paper account for: candles, news. The table ignores that stop, so that the average trade is not biased by when trading ended.
 
 Mean trade in bps when costs or data delay change:
 

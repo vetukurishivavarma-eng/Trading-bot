@@ -153,6 +153,22 @@ def test_changed_inputs_during_recovery_are_refused(tmp_path):
         play(f, D, [sig()], flat(px=101.0))
 
 
+def test_forged_line_and_long_unfinished_line(tmp_path):
+    f = tmp_path / "l"
+    led = play(f, D, [sig()], flat())
+    raw = f.read_bytes().splitlines(keepends=True)
+    e = json.loads(raw[2])
+    e["at"] = "2020-01-01T00:00:00+05:30"
+    e["hash"] = paper._hash(e)                                 # consistent in itself, but the next line still names the old hash
+    f.write_bytes(b"".join(raw[:2]) + json.dumps(e).encode() + b"\n" + b"".join(raw[3:]))
+    with pytest.raises(paper.LedgerError, match="line 4 was changed"):
+        paper.Ledger(f)
+    f.write_bytes(b"".join(raw) + b"x" * 5000)                 # longer than whatever is written next
+    again = paper.Ledger(f)
+    again.emit("holiday", "2025-01-07")
+    assert len(paper.Ledger(f).events) == len(led.events) + 1 and not paper.Ledger(f).torn
+
+
 def test_a_second_writer_is_refused(tmp_path):
     play(tmp_path / "l", D, [], flat())
     a, b = paper.Ledger(tmp_path / "l"), paper.Ledger(tmp_path / "l")

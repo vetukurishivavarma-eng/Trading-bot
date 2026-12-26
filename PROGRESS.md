@@ -11,11 +11,12 @@
 - Smoke test passed on GitHub 26 Dec (both parts, real Groq call, results saved). No full trading day has run yet.
 - The laptop task "News Paper Lab - weekday paper trading" is disabled; `run_live.cmd` still works by hand.
 
-## Research branch `research/candles` (26 Dec, do not merge before 8 Feb without checking the freeze)
-- `AUDIT.md`: scores, findings and GO/NO-GO. Real money: NO-GO.
-- `research/candles.py`, `research/context.py`: candle, news and market-context tests on supplied files. Rules fixed in `research/prereg.json`.
-- Only made-up prices so far. Blocker: no free data source whose terms allow this use.
-- Owner decided on 26 Dec: the run goes ahead on the current feeds (C1 stays open), and H1-H3 were fixed on main, record only.
+## Research branch `research/candles` (do not merge before 9 Feb: it changes trading code and switches the forbidden feeds off)
+- `AUDIT.md`: register, scores, plan for the live run, release checklist. Real money: NO-GO.
+- `research/INPUTS.md`: file formats. `research/paper.py`: crash-safe paper accounts. `research/candles.py`: registered study. `research/verify_live.py`: check the live run.
+- Blocker: no permitted price data. NSE appears to require its own permission for simulated trading, even for files bought elsewhere.
+- Any change to the files listed in `research/inputs.py` CODE needs `python research/candles.py --register "why"`, possible only until the first real result.
+- Owner to decide: pause, keep or cancel the live run (AUDIT.md, plan A, B or C).
 
 ## Rules for the 30-day test
 - Trading rules are frozen until 8 Feb. Fix crashes only; do not tune on daily results.
@@ -45,6 +46,6 @@ Zero spend, virtual INR only, no broker credentials or live orders, no local LLM
 The repo is public: never commit keys or price data. Groq key lives in the `GROQ_API_KEY` repo secret and local `.env` only.
 
 ## Resume
-`python -m pytest -q` (108 pass, 3 expected failures on the research branch; 64 on main), then read the `results` branch.
+`python -m pytest -q` (146 pass on the research branch; 64 on main), then read the `results` branch.
 Map: core (types, intake, rules), sim (ledger, risk), replay (tuning, reports), pipeline (live path), feeds (news, Yahoo prices), ai, server,
 cloud (GitHub runs), static/, research/.
