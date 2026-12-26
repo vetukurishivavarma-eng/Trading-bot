@@ -108,7 +108,9 @@ Fixing H1-H3 would touch only the record, not the trades, but it still changes t
 
 Full output: [reports/candles_synthetic.md](reports/candles_synthetic.md), made-up prices.
 
-- A planted effect is found. With no effect, every strategy loses roughly its costs (about 21 bps a round trip).
+- Planted candle and news effects are found. A planted context effect is **not** detected by the full context rule in 60 days (p = 0.31): about one trade
+  on a third of the days is too little evidence. The table shows what each feature does alone. Expect context to stay inconclusive for a long time.
+- With no effect, every strategy loses roughly its costs (about 21 bps a round trip).
 - With no effect, candles still beat random entries at p = 0.005 in one world. That was checked: over 60 more such worlds the average advantage was -0.47 bps
   (standard error 0.44), so it was luck, not a bias. It shows how convincing one lucky run can look.
 - Some context features also look good in the no-effect world, as expected with 44 comparisons. This is why ablations are labelled exploratory.
