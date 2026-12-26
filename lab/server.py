@@ -25,7 +25,10 @@ STARTED = time.time()
 TOKEN = os.getenv("ADMIN_TOKEN", "")
 HOSTED = bool(os.getenv("RENDER"))
 LOG = ROOT / "data" / "live_log.jsonl"
-SESSION = ROOT / "data" / "session.json"  # optional real session, local only: {day, cash, lag_s, news, bars, ai}
+# Optional real session: {day, cash, lag_s, news, bars, ai}. Never committed; a hosted copy gets it as a Render secret file.
+SESSION = ROOT / "data" / "session.json"
+if HOSTED and not SESSION.exists():
+    SESSION = Path("/etc/secrets/session.json")
 
 
 class SavedAI:
@@ -91,6 +94,18 @@ class Lab:
         await pipe.q.join()
         pipe.counts["finished"] = 1
 
+    def start_session(self):
+        s = json.loads(SESSION.read_text("utf-8"))
+        for t in self.demo_tasks:
+            t.cancel()
+        # One full-size slot: 10% of a small account buys almost nothing.
+        params = self.params.with_(cash=float(s["cash"]), position_pct=1.0, max_positions=1)
+        self.demo = Pipeline(params, "demo", f"historical {s['day']}", SavedAI(s["ai"]) if s["ai"] else None, simulated_time=True)
+        for e in filter(None, (self.demo.rules, self.demo.ai_engine)):
+            e.curve_every = 60
+        self.demo_tasks = [asyncio.create_task(self.demo.run()),
+                           asyncio.create_task(self.play_session(self.demo, load_session(s)))]
+
     async def play_session(self, pipe, items, pace=0.15):
         """A recorded real session, one market minute per `pace` seconds: about a minute in all."""
         last = None
@@ -116,6 +131,8 @@ async def lifespan(app):
         lab.spawn(lab.flush())
         for f in lab.feeds:
             lab.spawn(f.loop(client, lab.monitor.offer))
+        if HOSTED and SESSION.exists():  # visitors have no token, so play it once at start
+            lab.start_session()
         yield
         running = list(lab.tasks) + lab.demo_tasks
         for t in running:
@@ -216,15 +233,7 @@ async def session(x_lab_token: str | None = Header(None)):
     lab = app.state.lab
     if not SESSION.exists():
         raise HTTPException(404, "No recorded session in data/session.json")
-    s = json.loads(SESSION.read_text("utf-8"))
-    for t in lab.demo_tasks:
-        t.cancel()
-    # One full-size slot: 10% of a small account buys almost nothing.
-    params = lab.params.with_(cash=float(s["cash"]), position_pct=1.0, max_positions=1)
-    lab.demo = Pipeline(params, "demo", f"historical {s['day']}", SavedAI(s["ai"]) if s["ai"] else None, simulated_time=True)
-    for e in filter(None, (lab.demo.rules, lab.demo.ai_engine)):
-        e.curve_every = 60
-    lab.demo_tasks = [asyncio.create_task(lab.demo.run()), asyncio.create_task(lab.play_session(lab.demo, load_session(s)))]
+    lab.start_session()
     return {"started": True}
 
 

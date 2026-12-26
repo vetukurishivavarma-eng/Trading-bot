@@ -7,13 +7,13 @@
 - [x] Source on GitHub: vetukurishivavarma-eng/Trading-bot (public, so never commit keys or licensed price data)
 
 - [x] Order rule fixed: rulings/tax orders and customer-side headlines no longer count as order wins
-- [x] Dashboard plays a recorded real session from `data/session.json` (local only, gitignored)
+- [x] Dashboard plays a recorded real session from `data/session.json` (gitignored; the hosted copy gets it as a Render secret file)
 
 ## Waiting on the owner
 - [ ] Hosted AI run: needs a free Groq key in `GROQ_API_KEY` (no card). Then `python -m lab.replay --ai`
 - [ ] Real historical prices: needs minute bars the owner may legally use. Then `python -m lab.replay --news n.jsonl --bars b.csv`
 - [ ] 30-day forward test: needs the item above first (it writes `config/frozen.json`), then the monitor running on the laptop
-- [ ] Deploy to Render Free: needs approval; demo only, it sleeps and loses files
+- [x] Deployed to Render Free: https://news-paper-lab.onrender.com (demo only, rules only, it sleeps and loses files)
 
 ## Findings (synthetic data, 12 test days; software checks only)
 - Planted effect: rules +1.25%, random entry +0.47%, buy and hold -0.61%

@@ -429,6 +429,21 @@ def test_forward_run_refuses_old_data_and_edited_params(monkeypatch, tmp_path):
     assert replay.build(news=n, bars=b, forward=True)["worlds"]["forward"]["leaderboard"]
 
 
+def test_hosted_copy_plays_the_session_at_start(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from lab import server
+    f = tmp_path / "session.json"
+    f.write_text(json.dumps(dict(day="2026-12-24", cash=2000, lag_s=60, news=[], ai={}, bars={"TATASTEEL": [[T0, 150.0, 1000]]})))
+    monkeypatch.setenv("FEEDS", "off")
+    monkeypatch.setattr(server, "LOG", tmp_path / "log.jsonl")
+    monkeypatch.setattr(server, "SESSION", f)
+    monkeypatch.setattr(server, "HOSTED", True)
+    with TestClient(server.app) as c:
+        assert c.get("/api/state").json()["demo"]["feed"] == "historical 2026-12-24"
+        assert c.post("/api/session", headers={"X-Lab-Token": "local"}).status_code == 403
+
+
 def test_recorded_session_plays_through_both_engines():
     from lab import server
     t = T0
