@@ -2,7 +2,7 @@
 
   python -m lab.cloud run 12:15       trade until 12:15 IST, saving the ledger to state/ledger.pkl every minute
   python -m lab.cloud run 15:50       continue from that ledger
-  python -m lab.cloud publish DIR     write DIR/days/<date>.json and rebuild DIR/README.md
+  python -m lab.cloud publish DIR     write DIR/days/<date>.json and rebuild DIR/README.md and DIR/days.json
 
 SMOKE=1 runs each part for one minute on any day and publishes to DIR/smoke.json only.
 The pickle is only ever read back within the same workflow run. It never contains the API key.
@@ -103,7 +103,8 @@ def result(s):
         r = e.snapshot()
         return dict(start=r["start_cash"], end=r["equity"], net=round(r["equity"] - r["start_cash"], 2), fees=r["fees"],
                     max_drawdown=round(r["max_drawdown"], 5), trades=r["trades"], still_open=r["positions"], outcomes=r["counts"])
-    keep = ("engine", "headline", "published", "received", "decided", "symbol", "direction", "event_type", "outcome")
+    keep = ("id", "source", "link", "precision", "engine", "headline", "published", "received", "decided", "symbol", "direction",
+            "confidence", "event_type", "evidence", "reason", "outcome")
     lat = sorted(s["source_lat"])
     return dict(day=date.fromordinal(s["day"] + date(1970, 1, 1).toordinal()).isoformat(), rules=one(s["rules"]),
                 ai=one(s["ai"]) if s["ai"] else None, news=dict(s["counts"]), health=s["health"],
@@ -134,7 +135,9 @@ def publish(out):
     else:
         (out / "days").mkdir(exist_ok=True)
         (out / "days" / f"{r['day']}.json").write_text(json.dumps(r, indent=1), "utf-8")
-        text = table([json.loads(p.read_text("utf-8")) for p in sorted((out / "days").glob("*.json"))])
+        days = [json.loads(p.read_text("utf-8")) for p in sorted((out / "days").glob("*.json"))]
+        (out / "days.json").write_text(json.dumps(days, separators=(",", ":")), "utf-8")  # read by the dashboard
+        text = table(days)
         (out / "README.md").write_text(text, "utf-8")
     if p := os.getenv("GITHUB_STEP_SUMMARY"):
         Path(p).write_text(text, "utf-8")

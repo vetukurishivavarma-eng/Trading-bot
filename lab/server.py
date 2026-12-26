@@ -181,6 +181,7 @@ app = FastAPI(title="News Paper Lab", lifespan=lifespan, docs_url=None, redoc_ur
 async def headers(request, call_next):
     r = await call_next(request)
     r.headers["Content-Security-Policy"] = ("default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; "
+                                            "connect-src 'self' https://raw.githubusercontent.com; "
                                             "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["Referrer-Policy"] = "no-referrer"

@@ -23,7 +23,8 @@ const nm = k => NAMES[k] || (k.startsWith("ai_") ? "AI: " + k.slice(3) : k);
 const COLORS = {rules_news_only: "--s1", rules: "--s1", rules_plus_market: "--s2", random_entry: "--s3", buy_and_hold: "--s4"};
 const color = k => `var(${COLORS[k] || "--s5"})`;
 const WORLDS = {planted: "Replay: synthetic, planted news effect", null: "Replay: synthetic, no news effect", historical: "Replay: your historical data", forward: "Forward test: your data"};
-let results = null, state = null, lastKey = "";
+const DAILY = "https://raw.githubusercontent.com/vetukurishivavarma-eng/Trading-bot/results/days.json";
+let results = null, state = null, lastKey = "", daily = [];
 
 function options(sel, pairs) {
   const sig = JSON.stringify(pairs), old = sel.value;
@@ -32,9 +33,20 @@ function options(sel, pairs) {
   sel.replaceChildren(...pairs.map(([v, t]) => h("option", {value: v}, t)));
   if (pairs.some(p => p[0] === old)) sel.value = old;
 }
+// All paper-trading days as one run: every day starts with a fresh INR 2,000, so the total adds up the daily results.
+function dailyRun(k) {
+  const start = 2000, days = daily.filter(d => d[k]), at = (d, t) => Date.parse(`${d.day}T${t}:00+05:30`) / 1000;
+  let eq = start, peak = start, dd = 0;
+  const curve = days.length ? [[at(days[0], "09:15"), start]] : [];
+  for (const d of days) { eq += d[k].net; peak = Math.max(peak, eq); dd = Math.max(dd, 1 - eq / peak); curve.push([at(d, "15:30"), eq]); }
+  const trades = days.flatMap(d => d[k].trades), realized = trades.reduce((a, t) => a + t.net, 0), positions = days.at(-1)?.[k].still_open || [];
+  return {start_cash: start, equity: eq, cash: eq, realized, unrealized: Math.round((eq - start - realized) * 100) / 100 || 0, positions, max_drawdown: dd, drawdown: 1 - eq / peak,
+    killed: null, curve, trades, decisions: days.flatMap(d => d.signals.filter(s => s.engine.startsWith("ai") === (k === "ai")))};
+}
 const real = () => !!state?.demo?.feed.startsWith("historical");
 function runs() {
   const s = $("source").value;
+  if (s === "daily") return {ai: dailyRun("ai"), rules: dailyRun("rules")};
   if (s === "monitor" || s === "demo") {
     const p = state && state[s];
     return p ? {...(p.ai_run ? {ai: p.ai_run} : {}), rules: p.run} : {};
@@ -45,18 +57,20 @@ function draw() {
   const worlds = Object.keys(results?.worlds || {}).map(k => [k, WORLDS[k] || k]);
   const demo = state?.demo ? [["demo", real() ? `Real session ${state.demo.feed.slice(11)}, live pipeline` : "Synthetic day, live pipeline"]] : [];
   // The first option is the default view: a real session beats synthetic data.
-  options($("source"), [...(real() ? [...demo, ...worlds] : [...worlds, ...demo]), ["monitor", "Live news monitor"]]);
+  const day = [["daily", `Daily results, paper trading${daily.length ? "" : " (none yet)"}`]];
+  options($("source"), [...(daily.length ? day : []), ...(real() ? [...demo, ...worlds] : [...worlds, ...demo]), ["monitor", "Live news monitor"], ...(daily.length ? [] : day)]);
   const all = runs();
   options($("strategy"), Object.keys(all).map(k => [k, nm(k)]));
   const src = $("source").value, strat = $("strategy").value, run = all[strat];
   health(src);
   const live = src === "monitor";
-  $("feedlabel").textContent = live ? (state?.prices ? "LIVE: real news and Yahoo prices, polled. Spread is assumed." : "News: LIVE official RSS, polled. Prices: UNAVAILABLE, so no fills.") :
+  $("export").disabled = src === "daily";
+  $("feedlabel").textContent = src === "daily" ? "Real news and Yahoo prices, one result per trading day. Spread is assumed." : live ? (state?.prices ? "LIVE: real news and Yahoo prices, polled. Spread is assumed." : "News: LIVE official RSS, polled. Prices: UNAVAILABLE, so no fills.") :
     src === "demo" && real() ? `Data: REAL news and prices of ${state.demo.feed.slice(11)}, played back fast. News delay and spread are assumed.` :
     ["historical", "forward"].includes(src) ? "Data: HISTORICAL, supplied by you" : "Data: SYNTHETIC. Fictional companies and prices.";
   if (!run) return;
   dp = run.start_cash < 1e5 ? 2 : 0;
-  const key = JSON.stringify([src, strat, $("filter").value, run.equity, run.killed, run.curve.length, run.decisions.length, run.decisions.at(-1)?.id, results?.generated]);
+  const key = JSON.stringify([src, strat, $("filter").value, run.equity, run.killed, run.curve.length, run.decisions.length, run.decisions.at(-1)?.id, results?.generated, daily.length, daily.at(-1)?.day]);
   if (key === lastKey) return;
   lastKey = key;
   const pnl = run.equity - run.start_cash;
@@ -78,7 +92,7 @@ function chart(all, strat, live) {
   $("legend").replaceChildren(...names.map(k => h("span", {}, h("i", {className: "key", style: `background:${color(k)}`}), nm(k))));
   $("curvetable").replaceChildren();
   if (!names.length) {
-    box.replaceChildren(h("p", {className: "dim"}, live && state?.prices ? "Waiting for the market: prices arrive 09:15 to 15:30 on trading days." : live ? "No equity curve: there is no authorized free price feed, so the monitor records decisions but cannot fill orders." : "No price data yet."));
+    box.replaceChildren(h("p", {className: "dim"}, $("source").value === "daily" ? "No trading day yet. Results appear here by about 16:00 on each trading day, starting 28 December 2026." : live && state?.prices ? "Waiting for the market: prices arrive 09:15 to 15:30 on trading days." : live ? "No equity curve: there is no authorized free price feed, so the monitor records decisions but cannot fill orders." : "No price data yet."));
     return;
   }
   const ts = [...new Set(names.flatMap(k => all[k].curve.map(p => p[0])))].sort((a, b) => a - b);
@@ -148,6 +162,18 @@ function trades(run) {
 }
 
 function board(src, strat) {
+  if (src === "daily") {
+    const cell = x => x ? h("span", {className: sign(x.net)}, inr(x.net, 2)) : "off", sum = k => daily.reduce((a, d) => a + (d[k]?.net || 0), 0);
+    $("compare").hidden = !daily.length;
+    $("boardtitle").textContent = "Profit and loss by day";
+    $("board").replaceChildren(table(["Day", "Hosted AI", "AI trades", "Rules", "Rules trades", "Median news delay"], [
+      [`Total, ${daily.length} day${daily.length === 1 ? "" : "s"}`, cell({net: sum("ai")}), daily.reduce((a, d) => a + (d.ai?.trades.length || 0), 0), cell({net: sum("rules")}), daily.reduce((a, d) => a + d.rules.trades.length, 0), ""],
+      ...[...daily].reverse().map(d => [new Date(d.day + "T12:00:00+05:30").toLocaleDateString("en-IN", {timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", year: "numeric"}),
+        cell(d.ai), d.ai ? d.ai.trades.length : "off", cell(d.rules), d.rules.trades.length, d.news_delay_min ? `${d.news_delay_min.median} min` : "n/a"])], 1, 0));
+    $("boardnote").textContent = "After simulated charges. Each day starts with a fresh ₹2,000 for each strategy; the figures at the top add the days together.";
+    return;
+  }
+  $("boardtitle").textContent = "Strategy comparison, out-of-sample";
   const w = results?.worlds[src];
   $("compare").hidden = !w;
   if (!w) return;
@@ -209,6 +235,12 @@ async function load() {
   results = r.ok ? await r.json() : null;
   if (!r.ok) say((await r.json()).detail);
 }
+async function loadDaily() {
+  try {
+    const r = await fetch(DAILY);
+    if (r.ok) daily = await r.json();  // 404 until the first trading day is published
+  } catch { /* GitHub unreachable: keep what we have */ }
+}
 $("source").onchange = $("strategy").onchange = $("filter").onchange = draw;
 $("kill").onclick = async () => { if (await post(state.monitor.run.killed ? "/api/resume" : "/api/kill")) refresh(); };
 for (const b of ["demo", "session"])
@@ -219,4 +251,4 @@ $("export").onchange = e => {
   e.target.value = "";
 };
 addEventListener("resize", () => { lastKey = ""; draw(); });
-(async () => { await load(); await refresh(); setInterval(refresh, 2000); })();
+(async () => { await Promise.all([load(), loadDaily()]); setInterval(loadDaily, 600000); await refresh(); setInterval(refresh, 2000); })();

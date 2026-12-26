@@ -590,5 +590,7 @@ def test_cloud_run_carries_the_ledger_and_publishes(monkeypatch, tmp_path):
     cloud.publish(out)
     cloud.publish(out)                                         # publishing twice must not double the day
     md = (out / "README.md").read_text("utf-8")
+    d, = json.loads((out / "days.json").read_text("utf-8"))
+    assert d["rules"]["start"] == 2000 and d["signals"][0]["id"] == "n1" and d["signals"][0]["source"]
     assert md.count("2025-") == 1 and "Total, 1 days" in md and "1 still open" in md
     assert json.loads(next((out / "days").glob("*.json")).read_text("utf-8"))["signals"][0]["symbol"] == "INFY"
