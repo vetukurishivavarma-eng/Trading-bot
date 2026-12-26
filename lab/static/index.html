@@ -22,7 +22,7 @@ label{font-size:13px;color:var(--ink2);display:grid;gap:3px}
 select,button,input{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 11px;min-height:40px}
 button{cursor:pointer}button:hover{border-color:var(--accent)}button:disabled{opacity:.5;cursor:not-allowed}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.stop{border-color:var(--bad);color:var(--bad);font-weight:600}.push{margin-left:auto}
+.stop{border-color:var(--bad);color:var(--bad);font-weight:600}.push{margin-left:auto}.push[hidden]+button{margin-left:auto}
 .kpis{display:grid;grid-template-columns:1.5fr repeat(5,1fr);background:var(--surface);border:1px solid var(--line);border-radius:8px}
 .kpis>div{padding:14px 16px;border-left:1px solid var(--line);min-width:0}.kpis>div:first-child{border:0}
 .kpis b{display:block;font-size:19px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.kpis>div:first-child b{font-size:27px;line-height:1.1}
@@ -54,7 +54,7 @@ a{color:var(--accent)}footer{padding:10px 0 40px}h3{font-size:14px;margin:16px 0
 <label>Strategy<select id="strategy"></select></label>
 <label>Export<select id="export"><option value="">Choose a file</option><option>trades.csv</option><option>trades.json</option><option>decisions.csv</option><option>decisions.json</option><option>curve.csv</option><option>curve.json</option></select></label>
 <label id="tokenbox" hidden>Admin token<input id="token" type="password" autocomplete="off"></label>
-<button id="demo" class="push">Play synthetic day</button><button id="replay">Run replay</button><button id="kill" class="stop">Kill switch</button>
+<button id="session" class="push" hidden>Play real session</button><button id="demo">Play synthetic day</button><button id="replay">Run replay</button><button id="kill" class="stop">Kill switch</button>
 </div>
 <div id="msg" role="status"></div>
 <div class="kpis" id="kpis"></div>

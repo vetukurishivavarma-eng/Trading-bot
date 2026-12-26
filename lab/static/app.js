@@ -13,7 +13,8 @@ const svg = (tag, attrs, text) => {
   if (text) e.textContent = text;
   return e;
 };
-const inr = (x, d = 0) => (x < 0 ? "-" : "") + "₹" + Math.abs(x).toLocaleString("en-IN", {minimumFractionDigits: d, maximumFractionDigits: d});
+let dp = 0;  // paise matter only on small accounts
+const inr = (x, d = dp) => (x < 0 ? "-" : "") + "₹" + Math.abs(x).toLocaleString("en-IN", {minimumFractionDigits: d, maximumFractionDigits: d});
 const pc = (x, d = 2) => x === null || x === undefined ? "n/a" : (x * 100).toFixed(d) + "%";
 const sign = x => x > 0 ? "up" : x < 0 ? "down" : "";
 const when = t => new Date(typeof t === "number" ? t * 1000 : t).toLocaleString("en-IN", {timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false});
@@ -31,6 +32,7 @@ function options(sel, pairs) {
   sel.replaceChildren(...pairs.map(([v, t]) => h("option", {value: v}, t)));
   if (pairs.some(p => p[0] === old)) sel.value = old;
 }
+const real = () => !!state?.demo?.feed.startsWith("historical");
 function runs() {
   const s = $("source").value;
   if (s === "monitor" || s === "demo") {
@@ -41,15 +43,17 @@ function runs() {
 }
 function draw() {
   options($("source"), [...Object.keys(results?.worlds || {}).map(k => [k, WORLDS[k] || k]),
-    ...(state?.demo ? [["demo", "Synthetic day, live pipeline"]] : []), ["monitor", "Live news monitor"]]);
+    ...(state?.demo ? [["demo", real() ? `Real session ${state.demo.feed.slice(11)}, live pipeline` : "Synthetic day, live pipeline"]] : []), ["monitor", "Live news monitor"]]);
   const all = runs();
   options($("strategy"), Object.keys(all).map(k => [k, nm(k)]));
   const src = $("source").value, strat = $("strategy").value, run = all[strat];
   health(src);
   const live = src === "monitor";
   $("feedlabel").textContent = live ? "News: LIVE official RSS, polled. Prices: UNAVAILABLE, so no fills." :
+    src === "demo" && real() ? `Data: REAL news and prices of ${state.demo.feed.slice(11)}, played back fast. News delay and spread are assumed.` :
     ["historical", "forward"].includes(src) ? "Data: HISTORICAL, supplied by you" : "Data: SYNTHETIC. Fictional companies and prices.";
   if (!run) return;
+  dp = run.start_cash < 1e5 ? 2 : 0;
   const key = JSON.stringify([src, strat, $("filter").value, run.equity, run.killed, run.curve.length, run.decisions.length, run.decisions.at(-1)?.id, results?.generated]);
   if (key === lastKey) return;
   lastKey = key;
@@ -161,7 +165,7 @@ function health(src) {
   const ms = o => o.n ? [o.p50.toFixed(2), o.p95.toFixed(2), o.p99.toFixed(2), o.n] : ["n/a", "n/a", "n/a", 0];
   const sl = p.source_latency_ms;
   $("health").replaceChildren(
-    h("p", {className: "small dim"}, `Internal pipeline time in ms, ${src === "demo" ? "synthetic day" : "live monitor"}`),
+    h("p", {className: "small dim"}, `Internal pipeline time in ms, ${src === "demo" ? (real() ? "real session" : "synthetic day") : "live monitor"}`),
     table(["Stage", "p50", "p95", "p99", "n"], [["Queue wait", ...ms(l.queue)], ["Parse", ...ms(l.parse)], ["Decide", ...ms(l.decide)], ["Order", ...ms(l.order)], ["Total", ...ms(l.total)]], 1),
     h("h3", {}, "Service"), h("dl", {},
       row("Publish to receive, p50", sl.n ? (sl.p50 / 1000).toFixed(1) + " s" : "no timed items yet"),
@@ -186,7 +190,8 @@ async function refresh() {
     $("uptime").textContent = `Up ${Math.floor(state.uptime_s / 3600)}h ${Math.floor(state.uptime_s / 60) % 60}m since last start`;
     $("tokenbox").hidden = state.controls !== "token";
     const locked = state.controls === "locked", halted = state.monitor.run.killed;
-    $("demo").disabled = $("kill").disabled = locked;
+    $("session").hidden = !state.session;
+    $("session").disabled = $("demo").disabled = $("kill").disabled = locked;
     $("replay").disabled = state.hosted || state.replay === "running";
     $("replay").textContent = state.replay === "running" ? "Replay running" : "Run replay";
     $("kill").textContent = halted ? "Resume entries" : "Kill switch";
@@ -202,7 +207,8 @@ async function load() {
 }
 $("source").onchange = $("strategy").onchange = $("filter").onchange = draw;
 $("kill").onclick = async () => { if (await post(state.monitor.run.killed ? "/api/resume" : "/api/kill")) refresh(); };
-$("demo").onclick = async () => { if (await post("/api/demo")) { await refresh(); $("source").value = "demo"; draw(); } };
+for (const b of ["demo", "session"])
+  $(b).onclick = async () => { if (await post("/api/" + b)) { await refresh(); $("source").value = "demo"; draw(); } };
 $("replay").onclick = async () => { if (await post("/api/replay")) refresh(); };
 $("export").onchange = e => {
   if (e.target.value) location.href = `/api/export/${$("source").value}/${encodeURIComponent($("strategy").value)}/${e.target.value}`;

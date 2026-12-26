@@ -132,6 +132,9 @@ RULES = [(re.compile(p), t, d, c) for p, t, d, c in [
     (r"\bdowngraded? (?:\S+ ){0,3}(?:to|by)\b", "downgrade", -1, 0.6),
     (r"\b(resigns?|steps down)\b", "management_exit", -1, 0.65),
 ]]
+# "Receives GST order" / "NCLT order" is a ruling or a tax demand, not business won.
+_RULING = re.compile(r"\b(nclt|nclat|gst|tax|court|tribunal|itat|cestat|sebi|rbi|demand(?:ing)?|merger|amalgamation|certified|"
+                     r"arbitration|assessment|adjudication|penalty|show cause|regulatory)\b")
 _HEDGE = re.compile(r"\b(denies|denied|not|no|never|rumou?rs?|may|might|could|unconfirmed|cancel(?:s|led)?)\b|\?")
 
 
@@ -146,6 +149,15 @@ def rules_decide(news, symbols, ts, name="rules"):
     hits = [(m.group(0), t, d, c) for r, t, d, c in RULES if (m := r.search(text))]
     if not hits:
         return out(why="no rule matched")
+    if any(h[1] == "order_win" for h in hits):
+        # The known company must be the winner, i.e. named before the verb ("X wins order from Wipro" is not Wipro's win).
+        why = ("order is a ruling or tax matter, not business won" if _RULING.search(text) else
+               "company is not the one winning the order" if _ENTITY.search(text).start() > RULES[0][0].search(text).start()
+               else "")
+        if why:
+            hits = [h for h in hits if h[1] != "order_win"]
+            if not hits:
+                return out(why=why)
     if len({h[2] for h in hits}) > 1:
         return out(why="conflicting signals")
     ev, etype, d, c = max(hits, key=lambda h: h[3])

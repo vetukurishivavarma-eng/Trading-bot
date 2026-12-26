@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse
 
 from . import feeds, fixtures
 from .ai import GroqAI
-from .core import Params
+from .core import Decision, News, Params, Quote
 from .pipeline import Pipeline, health
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,6 +25,28 @@ STARTED = time.time()
 TOKEN = os.getenv("ADMIN_TOKEN", "")
 HOSTED = bool(os.getenv("RENDER"))
 LOG = ROOT / "data" / "live_log.jsonl"
+SESSION = ROOT / "data" / "session.json"  # optional real session, local only: {day, cash, lag_s, news, bars, ai}
+
+
+class SavedAI:
+    """Replays model answers recorded earlier, so watching a session again spends no quota."""
+    enabled = True
+
+    def __init__(self, answers):
+        self.answers = answers
+
+    async def decide(self, n, syms, started=None):
+        a = self.answers.get(n.id)
+        return Decision(n.id, *a) if a else Decision(n.id, "ai", n.received, reason="no AI answer")
+
+
+def load_session(s):
+    """Same bar model as replay.load_bars: visible 1 s after the bar closes, 6 bps spread, size = 5% of volume."""
+    items = [(n["published"] + s["lag_s"], 0, News(n["id"], n["source"], n["headline"], n["published"],
+              n["published"] + s["lag_s"], "historical")) for n in s["news"]]
+    items += [(t + 61, 1, Quote(sym, t + 60, t + 61, c * (1 - 3e-4), c * (1 + 3e-4), v // 20, v // 20, v, "historical"))
+              for sym, bars in s["bars"].items() for t, c, v in bars]
+    return sorted(items, key=lambda x: x[:2])
 
 
 class Lab:
@@ -66,6 +88,21 @@ class Lab:
             pipe.offer(item)
             if i % 12 == 0:
                 await asyncio.sleep(0.1)
+        await pipe.q.join()
+        pipe.counts["finished"] = 1
+
+    async def play_session(self, pipe, items, pace=0.15):
+        """A recorded real session, one market minute per `pace` seconds: about a minute in all."""
+        last = None
+        for ts, kind, item in items:
+            if ts // 60 != last:
+                last = ts // 60
+                await asyncio.sleep(pace)
+            pipe.offer(item)
+            if kind == 0:  # keep the AI answer in time order with the quotes
+                await pipe.q.join()
+                if pipe.ai_task:
+                    await pipe.ai_task
         await pipe.q.join()
         pipe.counts["finished"] = 1
 
@@ -138,7 +175,7 @@ async def state():
                 feeds=[f.state() for f in lab.feeds], monitor=lab.monitor.state(),
                 demo=lab.demo.state() if lab.demo else None, params=lab.params.hash(),
                 ai=dict(enabled=lab.ai.enabled, **lab.ai.stats, used_today=lab.ai.today),
-                replay="running" if lab.replay and lab.replay.poll() is None else "idle", replay_error=lab.replay_error)
+                session=SESSION.exists(), replay="running" if lab.replay and lab.replay.poll() is None else "idle", replay_error=lab.replay_error)
 
 
 @app.post("/api/kill")
@@ -170,6 +207,24 @@ async def demo(x_lab_token: str | None = Header(None)):
         t.cancel()
     lab.demo = Pipeline(lab.params, "demo", "synthetic", simulated_time=True)
     lab.demo_tasks = [asyncio.create_task(lab.demo.run()), asyncio.create_task(lab.play(lab.demo))]
+    return {"started": True}
+
+
+@app.post("/api/session")
+async def session(x_lab_token: str | None = Header(None)):
+    admin(x_lab_token)
+    lab = app.state.lab
+    if not SESSION.exists():
+        raise HTTPException(404, "No recorded session in data/session.json")
+    s = json.loads(SESSION.read_text("utf-8"))
+    for t in lab.demo_tasks:
+        t.cancel()
+    # One full-size slot: 10% of a small account buys almost nothing.
+    params = lab.params.with_(cash=float(s["cash"]), position_pct=1.0, max_positions=1)
+    lab.demo = Pipeline(params, "demo", f"historical {s['day']}", SavedAI(s["ai"]) if s["ai"] else None, simulated_time=True)
+    for e in filter(None, (lab.demo.rules, lab.demo.ai_engine)):
+        e.curve_every = 60
+    lab.demo_tasks = [asyncio.create_task(lab.demo.run()), asyncio.create_task(lab.play_session(lab.demo, load_session(s)))]
     return {"started": True}
 
 

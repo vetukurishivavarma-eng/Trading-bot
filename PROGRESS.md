@@ -3,8 +3,11 @@
 ## Done
 - [x] Core, simulator, synthetic replay, rules baseline, benchmarks
 - [x] Live SEBI/RBI news monitor, demo day, dashboard, exports, kill switch
-- [x] 44 tests passing, latency benchmark, clean-install check, browser check (desktop and phone width)
+- [x] 50 tests passing, latency benchmark, clean-install check, browser check (desktop and phone width)
 - [x] Source on GitHub: vetukurishivavarma-eng/Trading-bot (public, so never commit keys or licensed price data)
+
+- [x] Order rule fixed: rulings/tax orders and customer-side headlines no longer count as order wins
+- [x] Dashboard plays a recorded real session from `data/session.json` (local only, gitignored)
 
 ## Waiting on the owner
 - [ ] Hosted AI run: needs a free Groq key in `GROQ_API_KEY` (no card). Then `python -m lab.replay --ai`
