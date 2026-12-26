@@ -16,7 +16,9 @@
 ## Next
 - [ ] After 28 Dec: check the run started on time, Yahoo's real delay (`health.price_delay_s`), news delay, and that nothing stayed open
 - [ ] After 8 Feb: add up all days and compare with the benchmarks
-- [ ] Optional: read NSE/BSE announcements directly if their terms allow it (Google News is 5 to 30+ minutes late)
+- [ ] No new strategy tests on 2019-2026 for now: two ideas have used it, so a third could look good by luck
+- Closed: NSE announcements. Its terms ban automated collection and any virtual trading or simulation use without written permission.
+  BSE's site refuses automated visits, so its terms are unread
 
 ## Findings
 - 24 Dec real session, INR 2,000: Groq -15.23 (5 trades, 1 won), rules 0 after the order fix. It assumed a 1-minute news delay, which is too kind.
@@ -24,6 +26,9 @@
 - 30-day news backtest is INVALID: Google News gives older headlines a fake 13:30 IST time (2,650 of 3,459).
 - Multi-day trend (`research/trend.py`), scored once on 2019-2026: 14.9%/yr against 16.3% for holding the same stocks and 12.9% for a
   Nifty ETF; beat 29% of random picks. At INR 2,000, charges cut it to 2.4%/yr. That test period is used up.
+- Drift after big moves (`research/drift.py`), chosen on 2010-2018, scored once on 2019-2026: 251 trades averaged -0.52% against the
+  average stock before charges (95% range -1.39% to +0.30%) and -1.05% after; beat 33% of random entries.
+- 23 Dec, headlines judged before seeing prices: no trades from Groq (12 likeliest headlines only) or the rules.
 - Synthetic replay (software check only): planted effect rules +1.25%, no effect -0.39%.
 - No tested strategy has shown an edge so far.
 
