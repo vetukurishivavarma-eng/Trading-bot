@@ -78,7 +78,7 @@ T = "2025-01-06T09:15:00+05:30"
 
 
 @pytest.mark.parametrize("row,why", [
-    (f"A,{T},100,99,98,100,5", "impossible"), (f"A,{T},100,101,100.5,100,5", "impossible"), (f"A,{T},nan,101,99,100,5", "impossible"),
+    (f"A,{T},100,99,98,100,5", "impossible"), (f"A,{T},100,101,100.5,100,5", "impossible"), (f"A,{T},nan,101,99,100,5", "not a number"),
     (f"A,{T},100,101,99,100,-1", "impossible"), ("A,2025-01-06T09:15:00,100,101,99,100,5", "timezone"),
     ("A,2025-01-06T09:15:30+05:30,100,101,99,100,5", "whole minute"), ("A,2999-01-07T09:15:00+05:30,100,101,99,100,5", "not closed"),
     (f",{T},100,101,99,100,5", "no symbol"), (f"A,{T},100,101,99,,5", "line 2")])
@@ -145,6 +145,27 @@ def test_a_feed_that_dies_is_reported_or_pays_delivery_charges():
     assert r["still_open"] == 0 and r["trades"][0]["fees"] > 15.34 and list(r["daily"]) == [D]
 
 
+def test_real_bid_ask_is_used_and_checked(tmp_path):
+    head, t = HEAD.strip() + ",bid,ask\n", f"A,{T},100,101,99,100,5000"
+    b = c.load_bars(csv_(tmp_path, t + ",99.9,100.3", head=head))[0]
+    q, wide = c.quotes(b)["A"][0], c.quotes(b, widen=2)["A"][0]
+    assert (q.bid, q.ask) == pytest.approx((99.9, 100.3)) and (wide.bid, wide.ask) == pytest.approx((99.7, 100.5))
+    for bad in (",100.3,99.9", ",99.9,", ",50,150"):
+        with pytest.raises(c.DataError, match="bid/ask"):
+            c.load_bars(csv_(tmp_path, t + bad, head=head))
+    with pytest.raises(c.DataError, match="true received time"):
+        c.load_bars(csv_(tmp_path, t), live=True)
+
+
+def test_buy_and_hold_pays_real_costs_in_whole_shares():
+    q = c.quotes(flat() | flat("RICH", px=5000.0))
+    h = c.buy_hold(c.Market(flat() | flat("RICH", px=5000.0)), q, SURE)
+    v = 19 * 100 * 1.0003 * 1.0002
+    sold = 19 * 100 * .9997 * .9998
+    want = sold - v - c.fees("buy", v, True) - c.fees("sell", sold, True)
+    assert (h["bought"], h["stocks"]) == (1, 2) and h["net"] == pytest.approx(want / 2) and want < -15.34
+
+
 def test_later_data_means_later_fills():
     bars = flat()
     t = OPEN + 605
@@ -170,6 +191,7 @@ def test_verdicts():
 
 def test_registration_cannot_be_edited_and_matches_the_code(monkeypatch, tmp_path):
     reg = c.registration()
+    c.registration(code=True)                                  # fails when code changed without being registered again
     assert reg["params_hash"] == c.BASE.hash() and c.Config(**reg["config"]) == c.Config()
     assert reg["context"] == dict(decide_ist="10:01", voters=list(x.VOTERS), deadband=x.DEADBAND, vix_veto_percentile=x.VIX_VETO, min_average_vote=.5)
     monkeypatch.setattr(c, "PREREG", tmp_path / "p.json")
@@ -200,6 +222,8 @@ def test_small_study_runs_end_to_end():
     w = c.study(bars, news, ctx, "exploratory", reg, tries=5, wf=False)
     assert set(w["arms"]) == set(reg["family"]) and not w["not_tested"] and w["arms"]["candles"]["mean_bps"] > 20
     only = c.study(bars, None, None, "exploratory", reg, tries=2, wf=False)
+    h = w["buy_hold"]
+    assert h["stocks"] == 7 and h["bought"] == 7 and h["net"] != 0 and h["drawdown"] >= 0
     assert set(only["arms"]) == {"candles"} and len(only["not_tested"]) == 6
     assert "Not tested, inputs not supplied" in c.report({"w": only}, [])
 

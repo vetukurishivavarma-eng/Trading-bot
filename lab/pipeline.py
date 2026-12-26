@@ -90,7 +90,13 @@ class Pipeline:
             else:
                 self.ai_task = asyncio.create_task(self._ai(n, syms))
                 self.ai_tasks.add(self.ai_task)
-                self.ai_task.add_done_callback(self.ai_tasks.discard)
+                self.ai_task.add_done_callback(self._ai_done)
+
+    def _ai_done(self, task):
+        self.ai_tasks.discard(task)
+        if not task.cancelled() and task.exception():
+            self.counts["errors"] += 1
+            self.counts[f"error:ai:{type(task.exception()).__name__}"] += 1
 
     async def _ai(self, n, syms):
         async with self.ai_lock:  # one poll can bring several headlines: answer them in turn

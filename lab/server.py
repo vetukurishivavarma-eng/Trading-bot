@@ -32,7 +32,7 @@ if HOSTED and not SESSION.exists():
     SESSION = Path("/etc/secrets/session.json")
 
 
-LIVE = os.getenv("LIVE_PRICES") == "yahoo" and not HOSTED  # personal local use only
+LIVE = os.getenv("LIVE_PRICES") == "yahoo" and not HOSTED and feeds.permitted("Yahoo Finance") and feeds.permitted("Google News")
 
 
 def small_account(params, cash=2000.0):

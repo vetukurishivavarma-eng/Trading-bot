@@ -19,7 +19,7 @@ from pathlib import Path
 import httpx
 
 from . import server
-from .core import IST, News, ist_day
+from .core import IST, News, ist_day, iso
 
 LAST_DAY = date(2027, 2, 8)
 STATE = server.ROOT / "state" / "ledger.pkl"
@@ -68,6 +68,8 @@ def traded_today(engine):
 async def run(until):
     if not SMOKE and (datetime.now(IST).date() > LAST_DAY or datetime.now(IST).weekday() > 4):
         return print("Outside the test period: nothing to do")
+    if not server.LIVE:
+        raise SystemExit("::error::Refusing to run: config/permissions.json records no written permission for Yahoo Finance and Google News")
     lab = server.Lab()
     s = load()
     if s and s["day"] == ist_day(time.time()):
@@ -112,6 +114,8 @@ def result(s):
     return dict(day=date.fromordinal(s["day"] + date(1970, 1, 1).toordinal()).isoformat(), rules=one(s["rules"]),
                 ai=one(s["ai"]) if s["ai"] else None, news=dict(s["counts"]), health=s["health"],
                 news_delay_min=dict(median=round(lat[len(lat) // 2] / 60000, 1), n=len(lat)) if lat else None,
+                provenance=dict(commit=os.getenv("GITHUB_SHA"), params=s["rules"].p.hash()),
+                prices_seen=[iso(s["rules"].curve[0][0]), iso(max(q.ts for q in s["rules"].quotes.values()))] if s["rules"].quotes else None,
                 signals=[{k: r.get(k) for k in keep} for r in s["signals"]])
 
 

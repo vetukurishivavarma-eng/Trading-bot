@@ -21,7 +21,8 @@ sys.path.insert(0, str(ROOT))
 from lab.sim import fees  # noqa: E402
 
 DATA = ROOT / "data" / "daily.json"
-# Nifty 50 members around 2010, listed from memory: chosen before the test period, so later failures stay in.
+# Nifty 50 members around 2010, listed from memory: chosen before the test period.
+# Six have no Yahoo data and drop out (CAIRN HDFC IDFC JPASSOCIAT RANBAXY RELCAPITAL), two of them failures: results are flattered.
 UNIVERSE = """ACC AMBUJACEM AXISBANK BHEL BPCL BHARTIARTL CAIRN CIPLA DLF GAIL GRASIM HCLTECH HDFCBANK HEROMOTOCO HINDALCO
 HINDUNILVR HDFC ICICIBANK ITC IDEA IDFC INFY JINDALSTEL JPASSOCIAT KOTAKBANK LT M&M MARUTI NTPC ONGC POWERGRID PNB RANBAXY RCOM
 RELIANCE RELINFRA RELCAPITAL RPOWER SBIN SAIL SIEMENS VEDL SUNPHARMA SUZLON TCS TMPV TATAPOWER TATASTEEL UNITECH WIPRO""".split()

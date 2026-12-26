@@ -54,6 +54,7 @@ class Engine:
         self.positions, self.pending = {}, {}
         self.seen_orders = set()
         self.trades, self.curve = deque(maxlen=20000), deque(maxlen=20000)
+        self.fills = []              # every simulated execution, so that a ledger can be rebuilt and checked without this class
         self.counts = Counter()
         self.killed = None
         self.day = None
@@ -223,6 +224,7 @@ class Engine:
                     entry=round(pos.avg, 4), exit=round(pos.proceeds / pos.bought, 4),
                     gross=round(pos.proceeds - pos.cost, 2), fees=round(pos.fees, 2), net=round(net, 2),
                     reason=o.reason))
+        self.fills.append(dict(order=o.id, event=o.event_id, symbol=o.symbol, side=o.side, ts=q.ts, qty=qty, value=value, fee=fee, reason=o.reason))
         self.fees_paid += fee
         self.turnover += value
         self.counts["fills"] += 1

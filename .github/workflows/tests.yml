@@ -1,0 +1,39 @@
+# Tests only: no market feeds, no keys, no trading.
+name: Tests
+on:
+  push:
+    branches: ["research/**"]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env: { FEEDS: "off" }
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [tests/test_lab.py, tests/test_research.py, tests/test_paper.py]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { fetch-depth: 0 } # results name the commit that last changed the code
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: "3.12" }
+      - run: pip install -q -r requirements.txt -r requirements-dev.txt
+      - run: python -m pytest -q -ra ${{ matrix.part }}
+  frozen-experiment:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { fetch-depth: 0 }
+      - name: Trading code on main may not change before 9 Feb 2027
+        run: |
+          [ "$(TZ=Asia/Kolkata date +%Y%m%d)" -gt 20270208 ] && exit 0
+          git diff --exit-code --stat 8003c56 HEAD -- lab .github/workflows/paper-trading.yml requirements.txt

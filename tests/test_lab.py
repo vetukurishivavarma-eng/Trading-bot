@@ -99,7 +99,7 @@ def test_future_prices_cannot_change_past_decisions():
 
 def test_bars_are_not_visible_before_they_close(tmp_path):
     p = tmp_path / "b.csv"
-    p.write_text("symbol,start,open,high,low,close,volume\nTCS,2025-01-06T10:00:00+05:30,1,1,1,100,1000\n")
+    p.write_text("symbol,start,open,high,low,close,volume\nTCS,2025-01-06T10:00:00+05:30,100,100,100,100,1000\n")
     q = replay.load_bars(p, 60)[0]
     assert q.ts == T0 + 60 and q.available > q.ts and q.feed == "historical"
     p.write_text("symbol,start,open,high,low,close,volume\nTCS,2025-01-06T10:00:00,1,1,1,100,1000\n")
@@ -414,7 +414,7 @@ def test_forward_run_refuses_old_data_and_edited_params(monkeypatch, tmp_path):
     n, b = tmp_path / "n.jsonl", tmp_path / "b.csv"
     n.write_text(json.dumps(dict(id="1", source="s", headline="Infosys wins order", published="2025-01-06T10:00:00+05:30",
                                  received="2025-01-06T10:00:05+05:30")))
-    b.write_text("symbol,start,open,high,low,close,volume\nINFY,2025-01-06T10:00:00+05:30,1,1,1,100,100000\n")
+    b.write_text("symbol,start,open,high,low,close,volume\nINFY,2025-01-06T10:00:00+05:30,100,100,100,100,100000\n")
     p = Params()
     fz = dict(frozen_at="2026-01-01T00:00:00+05:30", hash=p.hash(), params=dict(p.__dict__))
     (tmp_path / "config" / "frozen.json").write_text(json.dumps(fz))
@@ -624,3 +624,59 @@ def test_cloud_records_weekdays_without_prices(monkeypatch, tmp_path):
     cloud.STATE.unlink()
     cloud.publish(out)
     assert len(json.loads((out / "missed.json").read_text())) == 1
+
+
+# ---------- defects found by the 26 Dec 2026 audit, fixed on this branch ----------
+def test_same_headline_from_two_publishers_is_one_event():
+    item = "<item><title>Infosys wins $500 million order - {0}</title><source url='https://x'>{0}</source><pubDate>Fri, 25 Dec 2026 {1} GMT</pubDate></item>"
+    rss = "<rss><channel>" + item.format("Mint", "05:00:01") + item.format("The Economic Times", "05:00:09") + "</channel></rss>"
+    got, _ = feeds.parse_rss(rss.encode(), "g", feeds.parse_date("Fri, 25 Dec 2026 05:01:00 GMT")[0])
+    k = Intake(1800)
+    assert [k.check(n, ["INFY"]) for n in got] == ["ok", "duplicate"] and got[0].headline == "Infosys wins $500 million order"
+
+
+def test_filler_publication_time_is_unknown_not_fresh():
+    rss = b"<rss><channel><item><title>A - B</title><source>B</source><pubDate>Fri, 25 Dec 2026 08:00:00 GMT</pubDate></item></channel></rss>"
+    (n,), _ = feeds.parse_rss(rss, "g", T0)
+    assert n.published is None and Intake(1800).check(n, []) == "bad_timestamp"
+
+
+def test_a_forming_bar_from_a_delayed_feed_is_not_used():
+    y = feeds.YahooPrices(["INFY"])
+    body = {"INFY.NS": dict(timestamp=[T0 - 900, T0 - 840], close=[100.0, 101.0])}     # the feed runs 14 minutes behind
+    assert y.parse(body, T0)[0].ts == T0 - 840
+
+
+@pytest.mark.parametrize("bar", ["-5,1,9999,100,1000", "100,99,98,100,5", "nan,1,1,1,5", "100,101,99,100,-1"])
+def test_replay_refuses_impossible_candles(tmp_path, bar):
+    p = tmp_path / "b.csv"
+    p.write_text("symbol,start,open,high,low,close,volume\nTCS,2025-01-06T10:00:00+05:30," + bar + "\n")
+    with pytest.raises(ValueError):
+        replay.load_bars(p, 60)
+
+
+def test_a_failed_ai_task_is_counted():
+    class Broken:
+        enabled = True
+
+        async def decide(self, *a):
+            raise RuntimeError("boom")
+
+    async def go():
+        p = Pipeline(SURE, "t", "synthetic", Broken(), simulated_time=True)
+        p.on_news(0, news())
+        await asyncio.gather(*p.ai_tasks, return_exceptions=True)
+        await asyncio.sleep(0)
+        return p.counts
+    assert asyncio.run(go())["error:ai:RuntimeError"] == 1
+
+
+def test_forbidden_feeds_stay_off_without_written_permission(monkeypatch, tmp_path):
+    from lab import cloud, server
+    assert not feeds.permitted("Yahoo Finance") and not feeds.permitted("Google News") and not feeds.permitted("unknown")
+    assert not server.LIVE
+    monkeypatch.setattr(cloud, "SMOKE", True)
+    with pytest.raises(SystemExit, match="no written permission"):
+        asyncio.run(cloud.run("12:15"))
+    monkeypatch.setattr(feeds, "PERMISSIONS", tmp_path / "missing.json")
+    assert not feeds.permitted("Yahoo Finance")

@@ -11,7 +11,6 @@ import hashlib
 import heapq
 import itertools
 import json
-import math
 import random
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -20,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import ai, fixtures
-from .core import IST, Decision, Intake, News, Params, Quote, find_symbols, iso, ist_day, rules_decide
+from .core import IST, Decision, Intake, News, Params, Quote, bad_ohlcv, find_symbols, iso, ist_day, rules_decide, without_publisher
 from .sim import Engine
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -199,7 +198,7 @@ def load_news(path):
                 continue
             if not j.get("received"):
                 raise ValueError("every news row needs 'received': publication time alone hides feed delay")
-            out.append(News(str(j["id"]), j["source"], j["headline"][:500],
+            out.append(News(str(j["id"]), j["source"], without_publisher(j["headline"][:500], j.get("publisher")),
                             _ts(j["published"]) if j.get("published") else None, _ts(j["received"]),
                             j.get("feed", "historical"), j.get("precision", "second"), j.get("link", "")))
     return sorted(out, key=lambda n: (n.received, n.id))
@@ -211,8 +210,8 @@ def load_bars(path, interval, delay=1.0, spread_bps=6.0):
     with open(path, newline="", encoding="utf-8-sig") as f:
         for r in csv.DictReader(f):
             t, close, vol = _ts(r["start"]) + interval, float(r["close"]), int(float(r["volume"]))
-            if not math.isfinite(close) or close <= 0 or vol < 0:
-                raise ValueError(f"bad bar: {r}")
+            if why := bad_ohlcv(*(float(r[k]) for k in ("open", "high", "low", "close", "volume"))):
+                raise ValueError(f"{why}: {r}")
             bid = float(r.get("bid") or close * (1 - spread_bps / 2e4))
             ask = float(r.get("ask") or close * (1 + spread_bps / 2e4))
             # ponytail: size at touch guessed as 5% of bar volume; use real depth if you have it

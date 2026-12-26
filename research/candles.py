@@ -1,12 +1,12 @@
 """Candlestick, news-rule and market-context study on one-minute OHLCV files. Paper research only; the live experiment never imports this.
 
   python research/candles.py --synthetic               software check on made-up prices (planted effect / no effect)
-  python research/candles.py --bars b.csv [--news n.jsonl] [--context c.csv]  your own history: exploratory only
-  python research/candles.py --bars b.csv [--news ..] [--context ..] --forward  days after the freeze in prereg.json only
+  python research/candles.py --inputs DIR              your own history: exploratory only
+  python research/candles.py --inputs DIR --forward    days after the freeze in prereg.json only, recorded live
+  python research/candles.py --register "why"          lock changed code or rules again; impossible once a forward result exists
 
-bars.csv: symbol,start,open,high,low,close,volume[,received]   start = opening time of a ONE-MINUTE bar, with timezone.
-received = when you really got the bar; without it the feed delay is assumed (--delay seconds). There is no downloader here
-on purpose: no free source was found whose terms allow this use (see AUDIT.md). Fills, fees and risk limits are lab.sim.Engine.
+DIR holds bars.csv, optionally news.jsonl and context.csv, and manifest.json stating the right to use them: see INPUTS.md.
+There is no downloader on purpose. Fills, fees and risk limits are lab.sim.Engine.
 """
 import argparse
 import csv
@@ -29,12 +29,14 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "research")]
 from lab import fixtures  # noqa: E402
 import context as cx  # noqa: E402
-from lab.core import IST, OPEN_S, SYNTHETIC, Decision, Params, Quote, ist_day, ist_secs, iso, market_open, rules_decide  # noqa: E402
+import inputs  # noqa: E402
+from lab.core import IST, OPEN_S, SYNTHETIC, Decision, Params, Quote, bad_ohlcv, ist_day, ist_secs, iso, market_open, rules_decide  # noqa: E402
 from lab.replay import classify, load_news  # noqa: E402
 from lab.sim import Engine, fees  # noqa: E402
 
 PREREG = ROOT / "research" / "prereg.json"
 LOOKS = ROOT / "reports" / "candle_looks.jsonl"
+PAPER = ROOT / "data" / "paper"
 
 
 # ---------- data: refuse bad files, never repair or invent ----------
@@ -42,11 +44,13 @@ class DataError(ValueError):
     pass
 
 
-Bar = namedtuple("Bar", "start open high low close volume seen")  # seen = when we could first act on it
+Bar = namedtuple("Bar", "start open high low close volume seen bid ask", defaults=(None, None))  # seen = when we could first act on it
 
 
-def load_bars(path, delay=5.0, now=None):
-    """-> ({symbol: [Bar]}, quality). Any impossible value rejects the whole file. Missing minutes stay missing."""
+def load_bars(path, delay=5.0, now=None, live=False):
+    """-> ({symbol: [Bar]}, quality). Any impossible value rejects the whole file. Missing minutes stay missing.
+
+    live=True: every bar needs its true receive time, because an assumed delay is not evidence."""
     now, seen, bad, q = now or time.time(), {}, [], Counter()
     with open(path, newline="", encoding="utf-8-sig") as f:
         rows = csv.DictReader(f)
@@ -61,8 +65,11 @@ def load_bars(path, delay=5.0, now=None):
                     raise ValueError("start has no timezone")
                 t = t.timestamp()
                 o, h, l, c, v = (float(r[k]) for k in ("open", "high", "low", "close", "volume"))
-                if not all(map(math.isfinite, (o, h, l, c, v))) or not 0 < l <= min(o, c) <= max(o, c) <= h or v < 0:
-                    raise ValueError("impossible OHLCV")
+                if why := bad_ohlcv(o, h, l, c, v):
+                    raise ValueError(why)
+                bid, ask = (float(r[k]) if r.get(k) else None for k in ("bid", "ask"))
+                if (bid is None) != (ask is None) or bid is not None and not 0.98 * c < bid <= ask < 1.02 * c:
+                    raise ValueError("impossible bid/ask")
                 if t % 60:
                     raise ValueError("start is not on a whole minute")
                 if t + 60 > now:
@@ -73,10 +80,12 @@ def load_bars(path, delay=5.0, now=None):
                     if g.tzinfo is None or g.timestamp() < t + 60:
                         raise ValueError("received has no timezone or is before the bar closed")
                     got = g.timestamp()
+                elif live:
+                    raise ValueError("forward data needs the true received time")
                 sym = r["symbol"].strip()
                 if not sym:
                     raise ValueError("no symbol")
-                b = Bar(t, o, h, l, c, int(v), got)
+                b = Bar(t, o, h, l, c, int(v), got, bid, ask)
                 old = seen.get((sym, t))
                 if old and old[:6] != b[:6]:
                     raise ValueError("two different bars for the same minute")
@@ -100,7 +109,8 @@ def load_bars(path, delay=5.0, now=None):
         raise DataError("no usable bars")
     days = {ist_day(b.start) for bs in out.values() for b in bs}
     want = 375 * len(out) * len(days)
-    return dict(out), dict(q) | dict(symbols=len(out), days=len(days), missing_minutes=want - len(seen), coverage=len(seen) / want)
+    return dict(out), dict(q) | dict(symbols=len(out), days=len(days), missing_minutes=want - len(seen), coverage=len(seen) / want,
+                                 real_bid_ask=sum(b.bid is not None for b in seen.values()) / len(seen))
 
 
 def aggregate(bars, minutes):
@@ -112,11 +122,13 @@ def aggregate(bars, minutes):
                 max(b.seen for b in g)) for _, g in sorted(slots.items()) if len(g) == minutes]
 
 
-def quotes(bars, spread_bps=6.0, late=0.0):
-    """One quote per minute close. Spread is assumed and touch size is guessed at 5% of volume (Engine takes 20% of that)."""
-    h = spread_bps / 2e4
-    return {s: sorted((Quote(s, b.start + 60, b.seen + late, b.close * (1 - h), b.close * (1 + h), b.volume // 20, b.volume // 20,
-                             b.volume, "historical") for b in bs), key=lambda q: (q.available, q.ts)) for s, bs in bars.items()}
+def quotes(bars, spread_bps=6.0, late=0.0, widen=1.0):
+    """One quote per minute close: the supplied bid and ask (times widen), else an assumed spread. Size is guessed at 5% of volume."""
+    def one(s, b):
+        half = (b.ask - b.bid) / 2 * widen if b.bid is not None else b.close * spread_bps / 2e4
+        mid = (b.ask + b.bid) / 2 if b.bid is not None else b.close
+        return Quote(s, b.start + 60, b.seen + late, mid - half, mid + half, b.volume // 20, b.volume // 20, b.volume, "historical")
+    return {s: sorted((one(s, b) for b in bs), key=lambda q: (q.available, q.ts)) for s, bs in bars.items()}
 
 
 # ---------- patterns: explicit formulas ----------
@@ -360,11 +372,34 @@ def holm(ps):
     return out
 
 
-def buy_hold(market):
-    """Equal-weight basket as one INR 2,000 delivery trade over the whole period, fractional shares allowed."""
-    r = st.fmean(b[-1].close / b[0].open - 1 for b in market.bars.values())
-    v = BASE.cash
-    return v * r - fees("buy", v, True) - fees("sell", v * (1 + r), True) - v * 2 * (3 + BASE.slip_bps) / 1e4
+def buy_hold(market, qs, p=BASE):
+    """One INR 2,000 account per stock: bought once through the same engine in whole shares, held to the end, delivery charges both ways.
+
+    -> mean over the accounts, i.e. what picking one stock blindly would be expected to give. Stocks above INR 2,000 a share buy nothing."""
+    big = 1e12
+    q = p.with_(intraday=False, hold_min=big, stop_bps=big, target_bps=big, daily_loss=9.0, max_drawdown=9.0, quote_max_age=big)
+    path, bought = defaultdict(float), 0
+    for s, v in qs.items():
+        eng, fee = Engine(q, "hold"), 0.0
+        for k, x in enumerate(v):
+            eng.on_quote(x)
+            if not k or not eng.fills and not eng.pending and eng.counts["orders_unfillable"] < 5:
+                eng.submit(Decision(f"hold{k}", "hold", x.available, s, 1, 1.0, "hold"), gate=False)
+            pos = eng.positions.get(s)
+            if pos:
+                worth = pos.qty * x.bid * (1 - p.slip_bps / 1e4)
+                fee = fees("buy", pos.cost, True) + fees("sell", worth, True)
+                path[s, ist_day(x.ts)] = worth - pos.cost - fee
+        bought += bool(eng.positions)
+    held, peak, dd, last = defaultdict(float), 0.0, 0.0, 0.0
+    for d in market.days:
+        for s in qs:
+            if (s, d) in path:
+                held[s] = path[s, d]                   # a day without prices keeps the last known value
+        last = sum(held.values()) / len(qs)
+        peak = max(peak, last)
+        dd = max(dd, peak - last)
+    return dict(net=last, drawdown=dd, bought=bought, stocks=len(qs))
 
 
 GRID = [Config(wick=w, trend=t, vol=v, size=z, regime=g)
@@ -418,25 +453,32 @@ def verdict(kind, s, p_adj, p_rand, stress_bps, n_days, reg):
     return "INCONCLUSIVE: no edge shown"
 
 
-def study(bars, news, ctx, kind, reg, tries=200, wf=True):
-    m, cfg = Market(bars, reg["candle_minutes"]), Config(**reg["config"])
-    qs = quotes(bars, reg["spread_bps"])
+def build_arms(m, news, ctx, reg):
+    """-> ({strategy: signals}, {context strategy: its signals on every day}, features per day)."""
+    cfg = Config(**reg["config"])
     arms = {"candles": m.signals(cfg)}
     if news is not None:
         arms["news"] = news_signals(news, m)
         arms["news + candle"] = combine(arms["news"], arms["candles"])
-    etf, feats, rand = reg["market_symbol"], None, {}
+    etf, feats, base = reg["market_symbol"], None, {}
     if ctx is not None:
         feats = {d: cx.features(m, ctx, d, etf) for d in m.days}
         after = {d: cx.at(d, cx.DECIDE) for d in m.days}
         # One market trade every day at 10:01: the context rule only chooses which of these days to take.
-        base = {"context": [Signal(t, etf, f"ctx|{d}", "context") for d, t in after.items() if etf in bars]}
+        base = {"context": [Signal(t, etf, f"ctx|{d}", "context") for d, t in after.items() if etf in m.bars]}
         base |= {f"{k} + context": [x for x in s if x.t >= after[ist_day(x.t)]] for k, s in arms.items()}
         for k, s in base.items():
             arms[k] = [x for x in s if cx.allowed(feats[ist_day(x.t)])]
-            rand[k] = run(s, qs)
+    return arms, base, feats
+
+
+def study(bars, news, ctx, kind, reg, tries=200, wf=True):
+    m, cfg, etf = Market(bars, reg["candle_minutes"]), Config(**reg["config"]), reg["market_symbol"]
+    qs = quotes(bars, reg["spread_bps"])
+    arms, base, feats = build_arms(m, news, ctx, reg)
+    rand = {k: run(s, qs) for k, s in base.items()}
     out = dict(kind=kind, days=len(m.days), first=iso(m.days[0] * 86400)[:10], last=iso(m.days[-1] * 86400)[:10], arms={}, patterns={},
-               sensitivity={}, buy_hold=buy_hold(m), candles=sum(map(len, m.candles.values())))
+               sensitivity={}, buy_hold=buy_hold(m, qs), candles=sum(map(len, m.candles.values())))
     for k, s in arms.items():
         r = run(s, qs)
         if k in rand:                                  # what matters here is the choice of days, so shuffle the days
@@ -453,11 +495,12 @@ def study(bars, news, ctx, kind, reg, tries=200, wf=True):
     for label, spread, slip, late in (("no spread or slippage", 0, 0, 0), ("as registered", reg["spread_bps"], 2, 0),
                                       ("double spread and slippage", 2 * reg["spread_bps"], 4, 0), ("data 1 min later", reg["spread_bps"], 2, 60),
                                       ("data 5 min later", reg["spread_bps"], 2, 300), ("data 15 min later", reg["spread_bps"], 2, 900)):
-        q2, p2 = quotes(bars, spread, late), BASE.with_(slip_bps=float(slip), quote_max_age=BASE.quote_max_age + late)
+        q2, p2 = quotes(bars, spread, late, spread / reg["spread_bps"]), BASE.with_(slip_bps=float(slip), quote_max_age=BASE.quote_max_age + late)
         out["sensitivity"][label] = {k: summary(run([x._replace(t=x.t + (late if k != "news" else 0)) for x in s], q2, p2), m.days, 200)
                                      for k, s in arms.items()}
     for k, a in out["arms"].items():
         stress = out["sensitivity"]["double spread and slippage"][k]["mean_bps"]
+        a["stop"] = a["drawdown"] >= BASE.cash * BASE.max_drawdown   # the paper account would have been stopped for good
         a |= dict(p_holm=adj[k], verdict=verdict(kind, a, adj[k], a["p_random"], stress, len(m.days), reg))
     for n in BULLISH:
         out["patterns"][n] = summary(run(m.signals(cfg, [n]), qs), m.days)
@@ -521,11 +564,43 @@ def reg_hash(j):
     return hashlib.sha256(json.dumps({k: v for k, v in j.items() if k != "hash"}, sort_keys=True).encode()).hexdigest()[:16]
 
 
-def registration():
+def registration(code=False):
+    """code=True: results that count also need the exact code that was registered."""
     j = json.loads(PREREG.read_text("utf-8"))
     if j["hash"] != reg_hash(j):
         raise SystemExit("prereg.json was edited after registration; refusing to run")
+    if code and j["code"] != inputs.code_hash():
+        raise SystemExit("the code changed after registration; refusing to run")
     return j
+
+
+def register(why):
+    if LOOKS.exists() or PAPER.exists():
+        raise SystemExit("forward results already exist: the rules and code cannot be registered again")
+    j = json.loads(PREREG.read_text("utf-8"))
+    now = datetime.now(IST).isoformat(timespec="seconds")
+    j |= dict(frozen_at=now, code=inputs.code_hash(), amendments=j.get("amendments", []) + [f"{now}: {why}"])
+    j["hash"] = reg_hash(j)
+    PREREG.write_text(json.dumps(j, indent=1) + "\n", "utf-8", newline="\n")
+    return j
+
+
+def load_inputs(folder, forward=False):
+    """-> bars, news, context, facts for the report. forward: recorded live, with true receive times, or refused."""
+    m = inputs.manifest(folder)
+    if forward and not m["live"]:
+        raise SystemExit("forward evidence must be recorded live; historical or made-up files do not count")
+    p = m["paths"]
+    bars, quality = load_bars(p["bars"], live=forward)
+    news = load_news(p["news"]) if "news" in p else None
+    ctx = cx.load_context(p["context"]) if "context" in p else None
+    late = sorted(b.seen - b.start - 60 for bs in bars.values() for b in bs)
+    gap = sorted(n.received - n.published for n in news or [] if n.published is not None and n.precision == "second")
+    q = lambda v, f: round(v[int((len(v) - 1) * f)], 1) if v else None  # noqa: E731
+    facts = dict(quality=quality, price_delay_s=dict(median=q(late, .5), p95=q(late, .95), worst=q(late, 1)),
+                 news_publication_to_receipt_s=dict(median=q(gap, .5), p95=q(gap, .95), n=len(gap), without_time=len(news or []) - len(gap)),
+                 missing_inputs=[k for k in inputs.KINDS if k not in p], sources=[{k: s.get(k) for k in ("kind", "provider", "delivery", "permission", "sha256")} for s in m["sources"]])
+    return bars, news, ctx, m, facts
 
 
 def after_freeze(bars, news, reg):
@@ -544,7 +619,9 @@ def report(worlds, notes):
     L = ["# Candles, news and market context", "", "**Virtual rupees only. Not financial advice.** Written by `research/candles.py`.", "", *notes, ""]
     for name, w in worlds.items():
         L += [f"## {name}", "", f"{w['days']} trading days, {w['first']} to {w['last']}; {w['candles']} complete candles. "
-              f"No trading: 0. Buy and hold: {w['buy_hold']:+.2f} INR.", "",
+              f"No trading: 0.", "",
+              f"Buy and hold, one INR 2,000 account per stock, same costs: average {w['buy_hold']['net']:+.2f} INR, worst drop {w['buy_hold']['drawdown']:.2f}, "
+              f"{w['buy_hold']['bought']} of {w['buy_hold']['stocks']} affordable.", "",
               "| Strategy | Signals | Trades | Net INR | Worst drop INR | Won | Per trade INR | Per trade bps (95% range) | Before charges bps | "
               "Sharpe | Random bps* | p vs random | p vs zero (Holm) | Verdict |", "|" + "---|" * 14]
         for k, a in w["arms"].items():
@@ -553,6 +630,9 @@ def report(worlds, notes):
                      f"{f(a['random_bps'])} | {f(a['p_random'], '{:.3f}')} | {f(a['p_holm'], '{:.3f}')} | {a['verdict']} |")
         L += ["", "*Without context: same number of entries, same days, random stock and time. With context: the days the rule skipped, and p is "
               "against the same number of days picked at random."]
+        if any(a["stop"] for a in w["arms"].values()):
+            L += ["", "The 10% drawdown stop would have ended the paper account for: " + ", ".join(k for k, a in w["arms"].items() if a["stop"])
+                  + ". The table ignores that stop, so that the average trade is not biased by when trading ended."]
         if w["not_tested"]:
             L += ["", "Not tested, inputs not supplied: " + ", ".join(w["not_tested"]) + "."]
         L += ["", "Mean trade in bps when costs or data delay change:", "", "| Case | " + " | ".join(w["arms"]) + " |", "|" + "---|" * (1 + len(w["arms"]))]
@@ -582,38 +662,40 @@ def report(worlds, notes):
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--synthetic", action="store_true")
-    a.add_argument("--bars")
-    a.add_argument("--news")
-    a.add_argument("--context")
+    a.add_argument("--inputs")
     a.add_argument("--forward", action="store_true")
-    a.add_argument("--delay", type=float, default=5.0, help="assumed seconds from a bar closing to receiving it")
+    a.add_argument("--register", metavar="WHY")
     o = a.parse_args()
-    if o.synthetic == bool(o.bars) or o.synthetic and (o.news or o.context or o.forward):
-        a.error("give either --synthetic or --bars")
-    reg = registration()
-    code = hashlib.sha256(b"".join(Path(x).read_bytes().replace(b"\r\n", b"\n") for x in (__file__, cx.__file__))).hexdigest()[:16]
-    notes = [f"Registration `{reg['hash']}`, code `{code}`."]
+    if o.register:
+        j = register(o.register)
+        return print("registered", j["hash"], "code", j["code"])
+    if o.synthetic == bool(o.inputs) or o.synthetic and o.forward:
+        a.error("give either --synthetic or --inputs")
+    reg, code, commit = registration(code=o.forward), inputs.code_hash(), inputs.commit()
+    if o.forward and not commit.isalnum() or o.forward and commit == "unknown":
+        raise SystemExit("forward results need committed code")
+    notes = [f"Registration `{reg['hash']}`, code `{code}`{'' if code == reg['code'] else ' (NOT the registered code)'}, commit `{commit}`."]
     if o.synthetic:
         worlds, hit, n = software_check(reg)
         notes.append(f"False alarms: in {n} worlds with no effect, candles looked better than random (p < 0.05) in {hit}; about {n * .05:.0f} expected.")
         out = ROOT / "reports" / "candles_synthetic.md"
     else:
-        bars, quality = load_bars(o.bars, o.delay)
-        news, kind = load_news(o.news) if o.news else None, "forward" if o.forward else "exploratory"
-        ctx = cx.load_context(o.context) if o.context else None
+        bars, news, ctx, m, facts = load_inputs(o.inputs, o.forward)
+        kind = "forward" if o.forward else "synthetic" if m["synthetic"] else "exploratory"
         if o.forward:
             bars, news, n = after_freeze(bars, news, reg)
             old = [json.loads(x) for x in LOOKS.read_text("utf-8").splitlines()] if LOOKS.exists() else []
             if any(x["final"] for x in old):
                 raise SystemExit("the final forward look was already taken; a second one would not be independent")
-        notes += [f"Data check: {json.dumps(quality)}", "Spread and size at the touch are assumed, not measured."]
+        notes += [f"{k}: `{json.dumps(v)}`" for k, v in facts.items()]
         worlds = {kind: study(bars, news, ctx, kind, reg)}
         if o.forward:
             with open(LOOKS, "a", encoding="utf-8") as f:
-                f.write(json.dumps(dict(at=datetime.now(IST).isoformat(timespec="seconds"), code=code, days=n, final=n >= reg["forward_days"])) + "\n")
-        out = ROOT / "reports" / f"candles_{kind}.md"
-    text = report(worlds, notes)
-    out.write_text(text, "utf-8")
+                f.write(json.dumps(dict(at=datetime.now(IST).isoformat(timespec="seconds"), registration=reg["hash"], code=code, commit=commit, days=n,
+                                        final=n >= reg["forward_days"])) + "\n")
+        out = ROOT / "reports" / f"candles_{kind}_inputs.md"
+    text = report(worlds, ["\n".join(f"- {x}" for x in notes)])
+    out.write_text(text, "utf-8", newline="\n")
     print(text)
 
 

@@ -1,6 +1,7 @@
 """Domain types, news intake (dedupe/staleness) and the deterministic rules baseline."""
 import hashlib
 import json
+import math
 import re
 from collections import deque
 from dataclasses import asdict, dataclass, replace
@@ -97,6 +98,21 @@ class Params:
 
     def hash(self):
         return hashlib.sha256(json.dumps(asdict(self), sort_keys=True).encode()).hexdigest()[:16]
+
+
+def bad_ohlcv(o, h, l, c, v):
+    """Why these numbers cannot be a real bar, or "". Every price loader uses this one check."""
+    if not all(map(math.isfinite, (o, h, l, c, v))):
+        return "not a number"
+    if not 0 < l <= min(o, c) <= max(o, c) <= h or v < 0:
+        return "impossible OHLCV"
+    return ""
+
+
+def without_publisher(headline, publisher):
+    """'Infosys wins order - Mint' -> 'Infosys wins order'. Otherwise one story from two papers looks like two events."""
+    tail = f" - {publisher}"
+    return headline[:-len(tail)].rstrip() if publisher and headline.endswith(tail) else headline
 
 
 # ---------- entity map ----------

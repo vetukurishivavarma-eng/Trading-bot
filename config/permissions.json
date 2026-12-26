@@ -1,0 +1,4 @@
+{
+ "Yahoo Finance": {"terms": "https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html", "read": "2026-12-26", "finding": "bars automated collection without prior permission", "written_permission": ""},
+ "Google News": {"terms": "copyright element of https://news.google.com/rss", "read": "2026-12-26", "finding": "personal feed readers only, any other use expressly prohibited", "written_permission": ""}
+}

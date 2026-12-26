@@ -1,5 +1,5 @@
 {
- "frozen_at": "2026-12-26T23:59:00+05:30",
+ "frozen_at": "2026-12-26T17:18:56+05:30",
  "candle_minutes": 5,
  "config": {
   "look": 6,
@@ -50,5 +50,10 @@
  ],
  "rule": "One look at the first 250 trading days after the freeze. Supported only if the 95% range is above zero, Holm-corrected p < 0.05 over all seven, p vs random < 0.05, and still positive at double spread and slippage. Anything else is negative or inconclusive.",
  "secondary": "Single patterns, walk-forward over 32 settings, feature ablations, predictions, and all history before the freeze are exploratory and cannot confirm anything.",
- "hash": "5619c0eb3b2633c1"
+ "hash": "4c32731f19f11c7c",
+ "code": "c01d8f6545a2a6df",
+ "amendments": [
+  "2026-12-26T17:16:48+05:30: test",
+  "2026-12-26T17:18:56+05:30: Before any data: permitted-input adapter, real bid/ask, matched buy-and-hold, paper ledger, shared OHLCV check"
+ ]
 }

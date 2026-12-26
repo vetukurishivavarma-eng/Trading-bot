@@ -2,18 +2,20 @@
 import asyncio
 import ctypes
 import hashlib
+import json
 import random
 import re
 import sys
 import time
 from datetime import datetime
 from email.utils import parsedate_to_datetime
+from pathlib import Path
 from urllib.parse import quote_plus
 
 import httpx
 from defusedxml import ElementTree
 
-from .core import IST, REAL, News, Quote, market_open
+from .core import IST, REAL, News, Quote, market_open, without_publisher
 
 FEEDS = {"SEBI": "https://www.sebi.gov.in/sebirss.xml", "RBI": "https://www.rbi.org.in/pressreleases_rss.xml"}
 MAX_BYTES = 2_000_000
@@ -21,6 +23,17 @@ _NAMES = [a[0] for a in REAL.values()]
 # Headlines that name the companies we follow; five small searches, because one search returns at most 100 items.
 COMPANY_FEEDS = {f"Google News {i // 5 + 1}": "https://news.google.com/rss/search?hl=en-IN&gl=IN&ceid=IN:en&q=" + quote_plus(
     "(" + " OR ".join(f'"{n}"' for n in _NAMES[i:i + 5]) + ") when:1d") for i in range(0, len(_NAMES), 5)}
+
+
+PERMISSIONS = Path(__file__).resolve().parent.parent / "config" / "permissions.json"
+
+
+def permitted(source):
+    """Yahoo and Google News forbid automated use, so they stay off until written permission is recorded. See AUDIT.md, C1."""
+    try:
+        return bool(json.loads(PERMISSIONS.read_text("utf-8"))[source]["written_permission"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
 
 
 def parse_date(s):
@@ -48,6 +61,10 @@ def parse_rss(raw, source, received):
         if not title:
             continue
         ts, prec = parse_date(it.findtext("pubDate"))
+        publisher = (it.findtext("source") or "").strip()  # only aggregators send this
+        title = without_publisher(title, publisher)
+        if publisher and ts is not None and ts % 86400 == 8 * 3600:  # 08:00:00 GMT is Google's filler for "time unknown"
+            ts = None
         nid = hashlib.sha256(f"{source}|{link}|{title}".encode()).hexdigest()[:20]
         items.append(News(nid, source, title, ts, received, "live", prec, link if link.startswith("https://") else ""))
     return items, int(ttl) * 60 if ttl.strip().isdigit() else 0
@@ -116,7 +133,9 @@ class YahooPrices:
     def parse(self, body, now):
         out = []
         for key, v in body.items():
-            done = [(t + 60, c) for t, c in zip(v.get("timestamp") or [], v.get("close") or []) if c and t + 60 <= now]
+            bars = list(zip(v.get("timestamp") or [], v.get("close") or []))
+            # The newest bar may still be forming even when the clock says otherwise, because feeds run late: wait for its successor.
+            done = [(t + 60, c) for t, c in bars[:-1] if c and t + 60 <= now]
             sym = key.removesuffix(".NS")
             if done and sym in self.symbols and done[-1][0] > self.last.get(sym, 0):
                 ts, c = done[-1]
