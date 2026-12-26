@@ -459,5 +459,8 @@ def test_recorded_session_plays_through_both_engines():
         return p
     p = asyncio.run(go())
     assert not p.counts["errors"]
+    st = p.state()  # each strategy lists only its own decisions
+    assert [d["engine"] for d in st["run"]["decisions"]] == ["rules"]
+    assert [d["engine"] for d in st["ai_run"]["decisions"]] == ["ai:test"]
     for e in (p.rules, p.ai_engine):
         assert len(e.trades) == 1 and e.trades[0]["entry_ts"] >= t + 180 and 1900 < e.cash < 2100

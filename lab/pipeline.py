@@ -102,11 +102,12 @@ class Pipeline:
                 e.kill(ts)
 
     def state(self):
+        by_ai = [r.get("engine", "").startswith("ai") for r in self.log]
         out = dict(name=self.name, feed=self.feed, latency_ms={k: pct(v) for k, v in self.lat.items()},
                    source_latency_ms=pct(self.source_lat), queue_depth=self.q.qsize(), max_queue_depth=self.max_depth,
-                   counts=dict(self.counts), run=self.rules.snapshot() | dict(decisions=list(self.log)))
+                   counts=dict(self.counts), run=self.rules.snapshot() | dict(decisions=[r for r, a in zip(self.log, by_ai) if not a]))
         if self.ai_engine:
-            out["ai_run"] = self.ai_engine.snapshot() | dict(decisions=[r for r in self.log if r.get("engine", "").startswith("ai")])
+            out["ai_run"] = self.ai_engine.snapshot() | dict(decisions=[r for r, a in zip(self.log, by_ai) if a])
         return out
 
 

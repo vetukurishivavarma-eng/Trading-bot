@@ -37,7 +37,7 @@ function runs() {
   const s = $("source").value;
   if (s === "monitor" || s === "demo") {
     const p = state && state[s];
-    return p ? {rules: p.run, ...(p.ai_run ? {ai: p.ai_run} : {})} : {};
+    return p ? {...(p.ai_run ? {ai: p.ai_run} : {}), rules: p.run} : {};
   }
   return results?.worlds[s]?.runs || {};
 }
